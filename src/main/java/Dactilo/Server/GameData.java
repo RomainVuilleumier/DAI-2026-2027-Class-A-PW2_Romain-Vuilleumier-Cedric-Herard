@@ -93,7 +93,7 @@ class GameData {
         for (int i = 0; i<nbSlots; i++){
             if (clients.compareAndSet(i,0,1)){
                 return i;
-            };
+            }
         }
         throw new Exception("Trying to join a complete game");
     }
