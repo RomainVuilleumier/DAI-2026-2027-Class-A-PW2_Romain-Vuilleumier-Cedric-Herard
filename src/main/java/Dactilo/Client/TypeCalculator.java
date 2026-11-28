@@ -129,7 +129,7 @@ public class TypeCalculator {
      * @return {@code true} si la saisie est terminée, {@code false} sinon
      */
     public boolean isFinished() {
-        return !targetText.isEmpty() && currentIndex >= targetText.length();
+        return !targetText.isEmpty() && (getProgressPercent() == 100);
     }
 
     /**
