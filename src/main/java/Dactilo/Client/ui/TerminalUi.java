@@ -165,18 +165,11 @@ public class TerminalUi {
                 case Finish -> renderFinishPhase();
             }
 
-            KeyStroke key = screen.pollInput();
-            if (key != null && keyHandler != null) {
-                boolean shouldExit = keyHandler.handleKey(key, phase == GamePhase.Game);
-                if (shouldExit) {
+            KeyStroke key;
+            while ((key = screen.pollInput()) != null) {
+                if (keyHandler != null && keyHandler.handleKey(key, phase == GamePhase.Game)) {
                     running = false;
                     phase = GamePhase.Finish;
-                }
-            } else {
-                try {
-                    Thread.sleep(50);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
                     break;
                 }
             }
@@ -212,7 +205,7 @@ public class TerminalUi {
         graphics.putString(2, Math.min(row + 2, height - 3),
                 truncate("En attente du début de la partie...", width - 4), SGR.BOLD);
 
-        screen.refresh();
+        screen.refresh(Screen.RefreshType.DELTA);
     }
 
     /**
@@ -250,7 +243,7 @@ public class TerminalUi {
         graphics.setForegroundColor(calculator.isFinished() ? TextColor.ANSI.GREEN_BRIGHT : TextColor.ANSI.WHITE_BRIGHT);
         graphics.putString(0, statsRow, truncate(stats, width), SGR.BOLD);
 
-        screen.refresh();
+        screen.refresh(Screen.RefreshType.DELTA);
     }
 
     /**
@@ -284,7 +277,7 @@ public class TerminalUi {
         graphics.putString(2, 7, truncate(String.format("Précision : %.1f%%", result.accuracyPercent()), width - 4));
         graphics.putString(2, 8, truncate(String.format("Temps : %.1fs", result.elapsedSeconds()), width - 4));
 
-        screen.refresh();
+        screen.refresh(Screen.RefreshType.DELTA);
     }
 
     /**
