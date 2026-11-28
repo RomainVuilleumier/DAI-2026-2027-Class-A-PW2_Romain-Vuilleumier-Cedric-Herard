@@ -3,6 +3,7 @@ package Dactilo.Server;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Scanner;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -17,9 +18,14 @@ public class Server {
              ExecutorService executorClient = Executors.newFixedThreadPool(nbLobbies * nbClientPerLobby)) {
             System.out.println("[Server] starting with id ");
             System.out.println("[Server] listening on port " + port);
+            String goal;
             for (int i = 0; i < nbLobbies; i++) {
-                //todo read from a file and get a string with getline
-                new GameData("goal", nbClientPerLobby); //the creation places itself in the queue of games to be filled
+                try(BufferedReader inFile = new BufferedReader (new FileReader(pathToTextFile, StandardCharsets.UTF_8))){
+                    goal = inFile.readLine();
+                } catch (IOException e) {
+                    throw new RuntimeException("File too short or not found, exception : ", e);
+                }
+                new GameData(goal, nbClientPerLobby); //the creation places itself in the queue of games to be filled
             }
             while (!serverSocket.isClosed()) {
                 Socket clientSocket = serverSocket.accept();
@@ -138,4 +144,3 @@ public class Server {
         }
     }
 }
-
