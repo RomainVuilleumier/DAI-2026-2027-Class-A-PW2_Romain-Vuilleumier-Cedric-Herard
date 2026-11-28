@@ -8,9 +8,15 @@ import Dactilo.Server.*;
 
 
 class Client {
+    /**
+     * starts a client's tcp communication
+     * @param port the port to which he will try to connect
+     * @param hostName the name of the host
+     * @param pseudo the pseudo of the client (only visible client side and)
+     */
     static void Start(int port, String hostName, String pseudo) {
         System.out.println("[Client " + pseudo + "] starting with pseudo " + pseudo);
-        System.out.println("[Client " + pseudo + "] connecting to " + hostName + ":" + port);
+        System.out.println("[Cliyent " + pseudo + "] connecting to " + hostName + ":" + port);
         String answer;
 
         try (Socket socket = new Socket(hostName, port);
@@ -45,6 +51,13 @@ class Client {
         }
     }
 
+    /**
+     * Analyze the answer o the command join
+     * @param input answer given
+     * @param out output stream
+     * @param in input stream
+     * @throws Exception throw an exception in case of a very unexpected reply
+     */
     private static void AnswerToJoin(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
         switch (parsedInput[0]) {
@@ -75,6 +88,13 @@ class Client {
 
     }
 
+    /**
+     * Analyze the answer o the command commit
+     * @param input answer given
+     * @param out output stream
+     * @param in input stream
+     * @throws Exception throw an exception in case of a very unexpected reply
+     */
     private static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
         switch (parsedInput[0]) {
@@ -107,16 +127,30 @@ class Client {
         }
     }
 
+    /**
+     * commits an answer
+     * @param out output stream
+     * @param textToCommit text to be commited
+     * @throws IOException the writing failed
+     */
     private static void Commit(BufferedWriter out, String textToCommit) throws IOException {
         out.write("COMMIT " + textToCommit + "\n");
         out.flush();
     }
 
+    /**
+     * tries to join
+     * @param out output stream
+     * @throws IOException the writing failed
+     */
     private static void Join(BufferedWriter out) throws IOException {
         out.write("JOIN\n");
         out.flush();
     }
 
+    /**
+     * fetches the client's answer.
+     */
     static String getCommitAnswer() {
         String answer = "";
         //todo implement the interaction with the cli
