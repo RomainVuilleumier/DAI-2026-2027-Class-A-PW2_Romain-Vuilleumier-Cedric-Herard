@@ -43,6 +43,9 @@ public class Server {
                         this.socket = socket;
                 }
 
+                /**
+                 * command to be run by the client
+                 */
                 @Override
                 public void run() {
                         try (socket; // This allows to use try-with-resources with the socket
@@ -93,6 +96,14 @@ public class Server {
                                 }
                         }
                 }
+
+                /**
+                 * interpreter for the command given by the client
+                 * @param data the text input
+                 * @param expectedText the goal of the game, the expected result in case of a commit
+                 * @return a pair of string and boolean where the string is the output to be sent and the boolean is if the client should wait for the game to start
+                 * @throws Exception in case of a very unexpected text given
+                 */
                 private SimplePair<String,Boolean> commandInterpreter(String data, String expectedText) throws Exception {
                         String[] parsedInput = data.split(" ");
                         switch (parsedInput[0]){

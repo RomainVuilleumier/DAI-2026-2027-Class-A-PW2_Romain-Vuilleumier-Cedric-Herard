@@ -5,7 +5,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- *
+ * Class to manage a game lobby
  */
 class GameData {
     static ConcurrentLinkedQueue<GameData> games = new ConcurrentLinkedQueue<>();
@@ -18,6 +18,11 @@ class GameData {
     static ReentrantLock mutex = new ReentrantLock();
     final String goal;
 
+    /**
+     * Create a game lobby
+     * @param goal text to be copied by the clients
+     * @param maxNumberClient number of clients the lobby needs to wait
+     */
     protected GameData(String goal, int maxNumberClient) {
         nbSlots = maxNumberClient;
         gate = new CyclicBarrier(nbSlots);
@@ -26,6 +31,10 @@ class GameData {
         games.add(this);
     }
 
+    /**
+     * command for a client to leave the game lobby
+     * @param clientId id of the client
+     */
     void leaveGame(int clientId){
         mutex.lock();
         if (clientId < 0 || clientId >= nbSlots) {
@@ -46,6 +55,9 @@ class GameData {
         mutex.unlock();
     }
 
+    /**
+     * resets the game to its original state to allow other clients to come and play another game
+     */
     void resetGame(){
         gate.reset();
         hasStarted.set(false);
@@ -54,9 +66,9 @@ class GameData {
     }
 
     /**
-     *
-     * @return
-     * @throws Exception
+     * Function to add a client in the game
+     * @return the id of the newly added client
+     * @throws Exception in case the client is joining an already full game
      */
     private int clientComes() throws Exception {
         mutex.lock();
@@ -73,9 +85,9 @@ class GameData {
     }
 
     /**
-     *
-     * @return
-     * @throws Exception
+     * reserves a slot in the game
+     * @return the selected slot
+     * @throws Exception in case the game is somehow already full when trying to access this part
      */
     private int reserveFreeSlot() throws Exception {
         for (int i = 0; i<nbSlots; i++){
@@ -89,9 +101,9 @@ class GameData {
 
 
     /**
-     *
-     * @return
-     * @throws Exception
+     * Finds and join a game
+     * @return a SimplePair<Integer,GameData> where the Integer accessible by .getFirst() is the id of the client and the GameData accessible by .getSecond() is the game he joined
+     * @throws Exception in case of a badly made logic that lets user join full game (should not happen)
      */
      static protected SimplePair<Integer,GameData> findAndJoinGame() throws Exception {
         GameData result;
@@ -107,16 +119,16 @@ class GameData {
      }
 
     /**
-     *
-     * @return
+     * Gives the position of the client that calls this, considers that it happens only once by client and that he finished at this point
+     * @return his position
      */
      protected int getPosition(){
          return nextFinisherPlace.getAndIncrement();
      }
 
     /**
-     *
-     * @return
+     * used to know if a game has started or not
+     * @return true if it has started, false if not
      */
     protected boolean Started(){
         return hasStarted.get();
