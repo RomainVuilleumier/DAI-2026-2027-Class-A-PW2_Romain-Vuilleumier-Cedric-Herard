@@ -1,6 +1,6 @@
 package Dactilo.Client;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Objects;
 
 /**
@@ -9,19 +9,20 @@ import java.util.Objects;
 public class TypeCalculator {
 
     /**
-     * État de validation d'un caractère du texte cible.
+     * État de validation d'un caractère saisi ou du texte cible.
      */
     public enum CharStatus {
-        /** Caractère pas encore atteint. */
+        /** Caractère du texte cible pas encore atteint. */
         PENDING,
-        /** Caractère saisi correspondant au texte cible. */
+        /** Caractère correspondant au texte cible à la même position. */
         CORRECT,
-        /** Caractère saisi différent du texte cible. */
+        /** Caractère différent du texte cible ou en dépassement. */
         WRONG
     }
 
     private final String targetText;
-    private final CharStatus[] statuses;
+    private final ArrayList<CharStatus> statuses;
+    private final StringBuilder typedBuffer;
 
     private long startTimeNanos = -1L;
     private long endTimeNanos = -1L;
@@ -37,12 +38,14 @@ public class TypeCalculator {
      */
     public TypeCalculator(String targetText) {
         this.targetText = Objects.requireNonNull(targetText, "targetText must not be null");
-        this.statuses = new CharStatus[targetText.length()];
+        this.statuses = new ArrayList<>(targetText.length());
+        this.typedBuffer = new StringBuilder();
         reset();
     }
 
     /**
-     * Enregistre la saisie d'un caractère à la position courante et met à jour le chronomètre.
+     * Enregistre la saisie d'un caractère à la position courante, autorise le dépassement
+     * de longueur et met à jour le chronomètre si le texte est identique à la référence.
      *
      * @param typedChar caractère saisi par l'utilisateur
      */
@@ -56,31 +59,45 @@ public class TypeCalculator {
         }
 
         totalKeystrokes++;
-        boolean isCorrect = typedChar == targetText.charAt(currentIndex);
+        typedBuffer.append(typedChar);
 
+        boolean isCorrect = currentIndex < targetText.length()
+                && typedChar == targetText.charAt(currentIndex);
+
+        CharStatus newStatus = isCorrect ? CharStatus.CORRECT : CharStatus.WRONG;
         if (isCorrect) {
-            statuses[currentIndex] = CharStatus.CORRECT;
             correctKeystrokes++;
+        }
+
+        if (currentIndex < statuses.size()) {
+            statuses.set(currentIndex, newStatus);
         } else {
-            statuses[currentIndex] = CharStatus.WRONG;
+            statuses.add(newStatus);
         }
 
         currentIndex++;
 
-        if (currentIndex >= targetText.length()) {
+        if (isFinished()) {
             endTimeNanos = System.nanoTime();
         }
     }
 
     /**
-     * Recule d'un caractère si possible et repasse sa position en attente.
+     * Recule d'un caractère si possible : retire les caractères ajoutés au-delà du texte cible
+     * et repasse les positions du texte cible en {@link CharStatus#PENDING}.
      */
     public void onBackspace() {
-        if (currentIndex <= 0) {
+        if (currentIndex <= 0 || typedBuffer.isEmpty()) {
             return;
         }
         currentIndex--;
-        statuses[currentIndex] = CharStatus.PENDING;
+        typedBuffer.deleteCharAt(typedBuffer.length() - 1);
+
+        if (currentIndex < targetText.length()) {
+            statuses.set(currentIndex, CharStatus.PENDING);
+        } else if (currentIndex < statuses.size()) {
+            statuses.remove(currentIndex);
+        }
     }
 
     /**
@@ -92,7 +109,11 @@ public class TypeCalculator {
         this.totalKeystrokes = 0;
         this.correctKeystrokes = 0;
         this.currentIndex = 0;
-        Arrays.fill(statuses, CharStatus.PENDING);
+        this.typedBuffer.setLength(0);
+        this.statuses.clear();
+        for (int i = 0; i < targetText.length(); i++) {
+            this.statuses.add(CharStatus.PENDING);
+        }
     }
 
     /**
@@ -105,17 +126,29 @@ public class TypeCalculator {
     }
 
     /**
-     * Retourne l'état d'un caractère donné dans le texte cible.
+     * Retourne le texte actuellement écrit.
+     *
+     * @return chaîne saisie
+     */
+    public String getTypedText() {
+        return typedBuffer.toString();
+    }
+
+    /**
+     * Retourne l'état d'un caractère donné.
      *
      * @param index indice du caractère
      * @return statut du caractère ({@link CharStatus#PENDING}, {@link CharStatus#CORRECT} ou {@link CharStatus#WRONG})
      */
     public CharStatus getStatusAt(int index) {
-        return statuses[index];
+        if (index < 0 || index >= statuses.size()) {
+            return CharStatus.WRONG;
+        }
+        return statuses.get(index);
     }
 
     /**
-     * Retourne l'indice courant de frappe dans le texte cible.
+     * Retourne l'indice courant de frappe.
      *
      * @return position courante
      */
@@ -124,16 +157,22 @@ public class TypeCalculator {
     }
 
     /**
-     * Indique si l'ensemble du texte cible a été parcouru.
+     * Indique si la saisie est terminée, c'est-à-dire si le texte écrit est strictement
+     * identique au texte de référence.
      *
-     * @return {@code true} si la saisie est terminée, {@code false} sinon
+     * @return {@code true} si le texte écrit correspond exactement au texte cible, {@code false} sinon
      */
     public boolean isFinished() {
-        return !targetText.isEmpty() && (getProgressPercent() == 100);
+        if (targetText.isEmpty()) {
+            return true;
+        }
+        return typedBuffer.length() == targetText.length()
+                && typedBuffer.toString().equals(targetText);
     }
 
     /**
-     * Calcule le pourcentage de caractères corrects par rapport à la longueur du texte cible.
+     * Calcule le pourcentage de progression par rapport à la longueur du texte cible.
+     * Si la saisie dépasse la longueur du texte cible, la progression est plafonnée à 100 %.
      *
      * @return progression en pourcentage (0.0 à 100.0)
      */
@@ -141,13 +180,16 @@ public class TypeCalculator {
         if (targetText.isEmpty()) {
             return 100.0;
         }
-        int validChars = 0;
-        for (CharStatus s : statuses) {
-            if (s == CharStatus.CORRECT) {
-                validChars++;
+        int matchedPrefix = 0;
+        int limit = Math.min(typedBuffer.length(), targetText.length());
+        for (int i = 0; i < limit; i++) {
+            if (typedBuffer.charAt(i) == targetText.charAt(i)) {
+                matchedPrefix++;
+            } else {
+                break;
             }
         }
-        return (validChars * 100.0) / targetText.length();
+        return Math.min(100.0, (matchedPrefix * 100.0) / targetText.length());
     }
 
     /**
