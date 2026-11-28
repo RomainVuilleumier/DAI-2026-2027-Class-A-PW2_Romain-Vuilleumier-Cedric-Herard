@@ -11,7 +11,7 @@ class GameData {
     static ConcurrentLinkedQueue<GameData> games = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean hasStarted = new AtomicBoolean(false);
     private final AtomicInteger nbClients = new AtomicInteger(0);
-    private final int  nbSlots;
+    private final int nbSlots;
     private final AtomicIntegerArray clients; //used as a Boolean atomic array because it does not seem to exist
     private final AtomicInteger nextFinisherPlace = new AtomicInteger(1);
     protected CyclicBarrier gate;//used to ensure that all threads gets notified by the start of the game
@@ -20,7 +20,8 @@ class GameData {
 
     /**
      * Create a game lobby
-     * @param goal text to be copied by the clients
+     *
+     * @param goal            text to be copied by the clients
      * @param maxNumberClient number of clients the lobby needs to wait
      */
     protected GameData(String goal, int maxNumberClient) {
@@ -33,9 +34,10 @@ class GameData {
 
     /**
      * command for a client to leave the game lobby
+     *
      * @param clientId id of the client
      */
-    void leaveGame(int clientId){
+    void leaveGame(int clientId) {
         mutex.lock();
         if (clientId < 0 || clientId >= nbSlots) {
             return;
@@ -45,11 +47,11 @@ class GameData {
             return;
         }
 
-        clients.set(clientId,0);
+        clients.set(clientId, 0);
 
         int remainingClients = nbClients.decrementAndGet();
 
-        if (hasStarted.get() && remainingClients == 0){
+        if (hasStarted.get() && remainingClients == 0) {
             resetGame();
         }
         mutex.unlock();
@@ -58,7 +60,7 @@ class GameData {
     /**
      * resets the game to its original state to allow other clients to come and play another game
      */
-    void resetGame(){
+    void resetGame() {
         gate.reset();
         hasStarted.set(false);
         nextFinisherPlace.set(1);
@@ -67,6 +69,7 @@ class GameData {
 
     /**
      * Function to add a client in the game
+     *
      * @return the id of the newly added client
      * @throws Exception in case the client is joining an already full game
      */
@@ -86,12 +89,13 @@ class GameData {
 
     /**
      * reserves a slot in the game
+     *
      * @return the selected slot
      * @throws Exception in case the game is somehow already full when trying to access this part
      */
     private int reserveFreeSlot() throws Exception {
-        for (int i = 0; i<nbSlots; i++){
-            if (clients.compareAndSet(i,0,1)){
+        for (int i = 0; i < nbSlots; i++) {
+            if (clients.compareAndSet(i, 0, 1)) {
                 return i;
             }
         }
@@ -99,38 +103,40 @@ class GameData {
     }
 
 
-
     /**
      * Finds and join a game
+     *
      * @return a SimplePair<Integer,GameData> where the Integer accessible by .getFirst() is the id of the client and the GameData accessible by .getSecond() is the game he joined
      * @throws Exception in case of a badly made logic that lets user join full game (should not happen)
      */
-     static protected SimplePair<Integer,GameData> findAndJoinGame() throws Exception {
+    static protected SimplePair<Integer, GameData> findAndJoinGame() throws Exception {
         GameData result;
         mutex.lock(); //ensures that only one client tries to join a game at the exact same instant
         result = games.peek();
-        if (result == null){
+        if (result == null) {
             mutex.unlock();
             return null;
         }
         int index = result.clientComes();
         mutex.unlock();
-        return new SimplePair<>(index,result);
-     }
+        return new SimplePair<>(index, result);
+    }
 
     /**
      * Gives the position of the client that calls this, considers that it happens only once by client and that he finished at this point
+     *
      * @return his position
      */
-     protected int getPosition(){
-         return nextFinisherPlace.getAndIncrement();
-     }
+    protected int getPosition() {
+        return nextFinisherPlace.getAndIncrement();
+    }
 
     /**
      * used to know if a game has started or not
+     *
      * @return true if it has started, false if not
      */
-    protected boolean Started(){
+    protected boolean Started() {
         return hasStarted.get();
     }
 }

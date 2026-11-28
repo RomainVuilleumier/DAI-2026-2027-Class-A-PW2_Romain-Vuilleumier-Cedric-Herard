@@ -3,33 +3,29 @@ package Dactilo.Client;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+
 import Dactilo.Server.*;
 
 
 class Client {
-
-    private static final String HOST = "localhost";
-    private static final int PORT = 1234;
-    private static final String PSEUDO = "temp"; //todo take in the input of the command to display clearly in the terminal
-
-    static void main() {
-        System.out.println("[Client " + PSEUDO + "] starting with pseudo " + PSEUDO);
-        System.out.println("[Client " + PSEUDO + "] connecting to " + HOST + ":" + PORT);
+    static void Start(int port, String hostName, String pseudo) {
+        System.out.println("[Client " + pseudo + "] starting with pseudo " + pseudo);
+        System.out.println("[Client " + pseudo + "] connecting to " + hostName + ":" + port);
         String answer;
 
-        try (Socket socket = new Socket(HOST, PORT);
+        try (Socket socket = new Socket(hostName, port);
              BufferedReader in =
                      new BufferedReader(
                              new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
              BufferedWriter out =
                      new BufferedWriter(
                              new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
-            System.out.println("[Client " + PSEUDO + "] connected to " + HOST + ":" + PORT);
+            System.out.println("[Client " + pseudo + "] connected to " + hostName + ":" + port);
 
             while (!socket.isClosed()) {
                 Join(out);
                 answer = in.readLine();
-                AnswerToJoin(answer,out,in);
+                AnswerToJoin(answer, out, in);
                 answer = in.readLine();
 
                 if (answer == null || !answer.startsWith("START ")) {
@@ -37,37 +33,40 @@ class Client {
                 }
 
                 System.out.println("Game started: " + answer);
-                Commit(out,getCommitAnswer());
+                Commit(out, getCommitAnswer());
                 answer = in.readLine();
-                int pos = AnswerToCommit(answer,out,in);
+                int pos = AnswerToCommit(answer, out, in);
                 System.out.println("The position in the classment of the client is " + pos);
             }
 
-            System.out.println("[Client " + PSEUDO + "] closing connection");
+            System.out.println("[Client " + pseudo + "] closing connection");
         } catch (Exception e) {
-            System.out.println("[Client " + PSEUDO + "] exception: " + e);
+            System.out.println("[Client " + pseudo + "] exception: " + e);
         }
     }
 
-    private static void AnswerToJoin(String input, BufferedWriter out,BufferedReader in) throws Exception {
+    private static void AnswerToJoin(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
-        switch (parsedInput[0]){
-            case null : throw new Exception("No commands to be interpreted");
+        switch (parsedInput[0]) {
+            case null:
+                throw new Exception("No commands to be interpreted");
             case "OK":
                 return;
             case "ERROR":
-                if (parsedInput.length == 1){
+                if (parsedInput.length == 1) {
                     throw new Exception("no ERROR code received");
                 } else {
-                    switch (parsedInput[1]){
-                        case null: throw new Exception("no ERROR code received");
+                    switch (parsedInput[1]) {
+                        case null:
+                            throw new Exception("no ERROR code received");
                         case "4":
                             System.out.println("Failed to find a server, trying again");
                             Join(out);
                             input = in.readLine();
                             AnswerToJoin(input, out, in);
                             return;
-                        default: throw new Exception("unExpected answer");
+                        default:
+                            throw new Exception("unExpected answer");
                     }
                 }
             default:
@@ -76,21 +75,22 @@ class Client {
 
     }
 
-    private static int AnswerToCommit(String input, BufferedWriter out,BufferedReader in) throws Exception {
+    private static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
-        switch (parsedInput[0]){
-            case null : throw new Exception("No commands to be interpreted");
+        switch (parsedInput[0]) {
+            case null:
+                throw new Exception("No commands to be interpreted");
             case "REDO":
-                Commit(out,getCommitAnswer());
+                Commit(out, getCommitAnswer());
                 input = in.readLine();
                 return AnswerToCommit(input, out, in);
             case "RESULT":
-                if (parsedInput.length == 1){
+                if (parsedInput.length == 1) {
                     throw new Exception("no position received");
                 }
                 return Integer.parseInt(parsedInput[1]);
             case "ERROR":
-                if (parsedInput.length == 1){
+                if (parsedInput.length == 1) {
                     throw new Exception("no ERROR code received");
                 } else {
                     switch (parsedInput[1]) {
@@ -111,12 +111,13 @@ class Client {
         out.write("COMMIT " + textToCommit + "\n");
         out.flush();
     }
+
     private static void Join(BufferedWriter out) throws IOException {
         out.write("JOIN\n");
         out.flush();
     }
 
-    static String getCommitAnswer(){
+    static String getCommitAnswer() {
         String answer = "";
         //todo implement the interaction with the cli
         return answer;
