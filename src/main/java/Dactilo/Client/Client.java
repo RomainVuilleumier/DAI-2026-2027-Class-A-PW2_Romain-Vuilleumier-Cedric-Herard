@@ -1,5 +1,5 @@
 package Dactilo.Client;
 
-class Client{
+class Client {
 
 }
