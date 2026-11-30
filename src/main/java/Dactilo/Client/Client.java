@@ -8,7 +8,7 @@ import java.util.concurrent.Semaphore;
 import Dactilo.Server.*;
 
 
-class Client {
+public class Client {
     static Socket socket;
     /**
      * starts a client's tcp communication
@@ -103,7 +103,7 @@ class Client {
      * @param in input stream
      * @throws Exception throw an exception in case of a very unexpected reply
      */
-    private static void AnswerToJoin(String input, BufferedWriter out, BufferedReader in) throws Exception {
+    public static void AnswerToJoin(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
         switch (parsedInput[0]) {
             case null:
@@ -118,7 +118,7 @@ class Client {
                         case null:
                             throw new Exception("no ERROR code received");
                         case "4":
-                            System.out.println("[Client]Failed to find a server, trying again");
+                            System.out.println("[Client] Failed to find a server, trying again");
                             Join(out);
                             input = in.readLine();
                             AnswerToJoin(input, out, in);
@@ -140,7 +140,7 @@ class Client {
      * @param in input stream
      * @throws Exception throw an exception in case of a very unexpected reply
      */
-    private static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in, GameLogic game) throws Exception {
+    public static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in, GameLogic game) throws Exception {
         String[] parsedInput = input.split(" ");
         switch (parsedInput[0]) {
             case null:
@@ -197,7 +197,7 @@ class Client {
      * fetches the client's answer.
      */
     static String getCommitAnswer(GameLogic game) {
-        return game.getTypedText();
+        return game.getCalculator().getTypedText();
     }
 
 

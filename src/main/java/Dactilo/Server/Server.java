@@ -35,9 +35,9 @@ public class Server {
         }
     }
 
-    static class ClientHandler implements Runnable {
+    public static class ClientHandler implements Runnable {
         private final Socket socket;
-        private SimplePair<Integer, GameData> currentGame;
+        public SimplePair<Integer, GameData> currentGame;
 
         public ClientHandler(Socket socket) {
             this.socket = socket;
@@ -112,7 +112,7 @@ public class Server {
          * @return a pair of string and boolean where the string is the output to be sent and the boolean is if the client should wait for the game to start
          * @throws Exception in case of a very unexpected text given
          */
-        private SimplePair<String, Boolean> commandInterpreter(String data, String expectedText) throws Exception {
+        public SimplePair<String, Boolean> commandInterpreter(String data, String expectedText) throws Exception {
             if (data == null){
                 System.out.println("[Server] A player rage quitted");
                 if (currentGame != null) {

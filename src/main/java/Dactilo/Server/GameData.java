@@ -7,7 +7,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Class to manage a game lobby
  */
-class GameData {
+public class GameData {
     static ConcurrentLinkedQueue<GameData> games = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean hasStarted = new AtomicBoolean(false);
     private final AtomicInteger nbClients = new AtomicInteger(0);
@@ -24,7 +24,7 @@ class GameData {
      * @param goal            text to be copied by the clients
      * @param maxNumberClient number of clients the lobby needs to wait
      */
-    protected GameData(String goal, int maxNumberClient) {
+    public GameData(String goal, int maxNumberClient) {
         nbSlots = maxNumberClient;
         gate = new CyclicBarrier(nbSlots);
         clients = new AtomicIntegerArray(new int[maxNumberClient]);
@@ -142,6 +142,10 @@ class GameData {
         return hasStarted.get();
     }
 
+    public void startGame(){
+        hasStarted.set(true);
+    }
+
     /**
      * wait for the game to start, watch out, your connection will still be received if you leave while waiting and will not free your slot
      * @throws BrokenBarrierException uses a barrier that can unexpectedly break depending on the OS
@@ -149,5 +153,9 @@ class GameData {
      */
     void waitStart() throws BrokenBarrierException, InterruptedException {
         gate.await();
+    }
+
+    static public void resetQueue(){
+        games.clear();
     }
 }
