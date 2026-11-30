@@ -1,1 +1,10 @@
-Hello Dactilo
+Hello Dactilo game 1
+This is a new text and a new game
+It really worked, surprisingly
+Why are you still testing the game? It should have proved itself by now...
+Waw, you really are dedicated
+YOU SEE ! it's so fun when it works,... and it took a bit too long for it to work...
+This still needs a few lines for it to be perfect...
+Imagine mispealling a word, it would be so embarrassing right now.
+Yeah, misspelling was misspelled, you did well to catch that
+Well played, you reached the end, you can now do the rest for a second time, it's cyclic !

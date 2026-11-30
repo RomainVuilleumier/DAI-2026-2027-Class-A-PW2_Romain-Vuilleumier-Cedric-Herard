@@ -14,7 +14,7 @@ class GameData {
     private final int nbSlots;
     private final AtomicIntegerArray clients; //used as a Boolean atomic array because it does not seem to exist
     private final AtomicInteger nextFinisherPlace = new AtomicInteger(1);
-    protected CyclicBarrier gate;//used to ensure that all threads gets notified by the start of the game
+    private final CyclicBarrier gate;//used to ensure that all threads gets notified by the start of the game
     static ReentrantLock mutex = new ReentrantLock();
     final String goal;
 
@@ -47,6 +47,7 @@ class GameData {
             return;
         }
 
+        System.out.println("[Server Game] the client " + clientId + " leaves the game");
         clients.set(clientId, 0);
 
         int remainingClients = nbClients.decrementAndGet();
@@ -76,6 +77,7 @@ class GameData {
     private int clientComes() throws Exception {
         mutex.lock();
         int index = reserveFreeSlot();
+        System.out.println("[Server Game] the client " + index + " joined the game");
 
         int count = nbClients.incrementAndGet();
 
@@ -138,5 +140,14 @@ class GameData {
      */
     protected boolean Started() {
         return hasStarted.get();
+    }
+
+    /**
+     * wait for the game to start, watch out, your connection will still be received if you leave while waiting and will not free your slot
+     * @throws BrokenBarrierException uses a barrier that can unexpectedly break depending on the OS
+     * @throws InterruptedException If interrupted, throw an exception
+     */
+    void waitStart() throws BrokenBarrierException, InterruptedException {
+        gate.await();
     }
 }

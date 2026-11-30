@@ -11,17 +11,6 @@ import java.util.Objects;
 public class KeyHandler {
 
     /**
-     * Callback invoqué lorsque la saisie ou l'état de frappe est mis à jour.
-     */
-    @FunctionalInterface
-    public interface KeyActionListener {
-        /**
-         * Notifie qu'un caractère a été ajouté ou supprimé.
-         */
-        void onInputUpdated();
-    }
-
-    /**
      * Callback invoqué lorsque l'utilisateur demande à quitter.
      */
     @FunctionalInterface
@@ -32,11 +21,22 @@ public class KeyHandler {
         void onExit();
     }
 
+    /**
+     * Callback invoqué lorsque l'utilisateur demande un retour au lobby depuis l'écran de fin.
+     */
+    @FunctionalInterface
+    public interface LobbyListener {
+        /**
+         * Déclenche le retour au lobby.
+         */
+        void onReturnLobby();
+    }
+
     private static final long MIN_KEYSTROKE_INTERVAL_NANOS = 4_000_000L;
 
     private final TypeCalculator calculator;
-    private final KeyActionListener inputListener;
     private final ExitListener exitListener;
+    private final LobbyListener lobbyListener;
     private final StringBuilder typedInput = new StringBuilder();
 
     private long lastCharNanos = 0L;
@@ -44,14 +44,32 @@ public class KeyHandler {
     /**
      * Crée un gestionnaire de touches lié au calculateur et aux écouteurs d'action.
      *
-     * @param calculator    moteur de suivi et de calcul de frappe (non nul)
-     * @param inputListener écouteur appelé après chaque modification de saisie (non nul)
-     * @param exitListener  écouteur appelé en cas de demande de sortie (non nul)
+     * @param calculator   moteur de suivi et de calcul de frappe (non nul)
+     * @param exitListener écouteur appelé en cas de demande de sortie (non nul)
      */
-    public KeyHandler(TypeCalculator calculator, KeyActionListener inputListener, ExitListener exitListener) {
+    public KeyHandler(TypeCalculator calculator, ExitListener exitListener) {
+        this(calculator, exitListener, null);
+    }
+
+    /**
+     * Crée un gestionnaire de touches lié au calculateur, à l'écouteur de sortie et au retour lobby.
+     *
+     * @param calculator    moteur de suivi et de calcul de frappe (non nul)
+     * @param exitListener  écouteur appelé en cas de demande de sortie (non nul)
+     * @param lobbyListener écouteur appelé lors d'un retour au lobby depuis l'écran de fin (peut être {@code null})
+     */
+    public KeyHandler(TypeCalculator calculator, ExitListener exitListener, LobbyListener lobbyListener) {
         this.calculator = Objects.requireNonNull(calculator);
-        this.inputListener = Objects.requireNonNull(inputListener);
         this.exitListener = Objects.requireNonNull(exitListener);
+        this.lobbyListener = lobbyListener;
+    }
+
+    /**
+     * Réinitialise le buffer de saisie locale pour une nouvelle manche.
+     */
+    public synchronized void reset() {
+        typedInput.setLength(0);
+        lastCharNanos = 0L;
     }
 
     /**
@@ -61,7 +79,19 @@ public class KeyHandler {
      * @param gameActive {@code true} si la phase de jeu est active, {@code false} sinon
      * @return {@code true} si la sortie a été demandée, {@code false} sinon
      */
-    public boolean handleKey(KeyStroke key, boolean gameActive) {
+    public synchronized boolean handleKey(KeyStroke key, boolean gameActive) {
+        return handleKey(key, gameActive, false);
+    }
+
+    /**
+     * Traite une frappe clavier reçue depuis le terminal en tenant compte de l'écran de fin.
+     *
+     * @param key          touche interceptée (peut être {@code null})
+     * @param gameActive   {@code true} si la phase de jeu est active, {@code false} sinon
+     * @param finishActive {@code true} si l'écran de fin est actif, {@code false} sinon
+     * @return {@code true} si la sortie a été demandée, {@code false} sinon
+     */
+    public synchronized boolean handleKey(KeyStroke key, boolean gameActive, boolean finishActive) {
         if (key == null) {
             return false;
         }
@@ -69,7 +99,13 @@ public class KeyHandler {
             exitListener.onExit();
             return true;
         }
-        if (!gameActive || calculator.isFinished()) {
+        if (!gameActive) {
+            if (finishActive && key.getKeyType() == KeyType.Enter && calculator.isFinished() && lobbyListener != null) {
+                lobbyListener.onReturnLobby();
+            }
+            return false;
+        }
+        if (calculator.isFinished()) {
             return false;
         }
         if (key.getKeyType() == KeyType.Backspace) {
@@ -82,22 +118,13 @@ public class KeyHandler {
         return false;
     }
 
-    /**
-     * Supprime le dernier caractère saisi si possible et met à jour le calculateur.
-     */
     private void handleBackspace() {
         if (calculator.getCurrentIndex() > 0 && !typedInput.isEmpty()) {
             typedInput.deleteCharAt(typedInput.length() - 1);
         }
         calculator.onBackspace();
-        inputListener.onInputUpdated();
     }
 
-    /**
-     * Valide et enregistre un caractère saisi, en filtrant les rafales trop rapides.
-     *
-     * @param c caractère tapé par l'utilisateur
-     */
     private void handleCharacter(char c) {
         long now = System.nanoTime();
         if (lastCharNanos > 0L && (now - lastCharNanos) < MIN_KEYSTROKE_INTERVAL_NANOS) {
@@ -108,7 +135,6 @@ public class KeyHandler {
         if (!Character.isISOControl(c) && Character.isDefined(c)) {
             calculator.onCharTyped(c);
             typedInput.append(c);
-            inputListener.onInputUpdated();
         }
     }
 
@@ -117,8 +143,7 @@ public class KeyHandler {
      *
      * @return texte saisi
      */
-    public String getTypedText() {
+    public synchronized String getTypedText() {
         return typedInput.toString();
     }
 }
-

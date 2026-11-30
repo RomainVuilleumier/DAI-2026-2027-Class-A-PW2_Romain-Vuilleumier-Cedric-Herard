@@ -1,2 +1,32 @@
+services:
+  server:
+    build: .
+    container_name: Dactilo-server
+    command: [ "server", "--tcp-port", "1234","--playerperlobby","2", "--textfile", "/app/dactilo.txt" ]
+    ports:
+      - "1234:1234/tcp"
 
-  
+  client-diva:
+    build: .
+    container_name: Dactilo-client-diva
+    command: [ "client", "--host", "server", "--tcp-port", "1234", "--user", "diva" ]
+    depends_on:
+      - server
+    stdin_open: true
+    tty: true
+  client-hammond:
+    build: .
+    container_name: Dactilo-client-hammond
+    command: [ "client", "--host", "server", "--tcp-port", "1234", "--user", "hammond" ]
+    depends_on:
+      - server
+    stdin_open: true
+    tty: true
+  client-hanzo:
+    build: .
+    container_name: Dactilo-client-hanzo
+    command: [ "client", "--host", "server", "--tcp-port", "1234", "--user", "hanzo" ]
+    depends_on:
+      - server
+    stdin_open: true
+    tty: true

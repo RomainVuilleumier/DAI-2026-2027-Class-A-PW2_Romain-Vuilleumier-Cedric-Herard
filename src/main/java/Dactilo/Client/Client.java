@@ -3,11 +3,13 @@ package Dactilo.Client;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Semaphore;
 
 import Dactilo.Server.*;
 
 
 class Client {
+    static Socket socket;
     /**
      * starts a client's tcp communication
      * @param port the port to which he will try to connect
@@ -16,39 +18,82 @@ class Client {
      */
     static void Start(int port, String hostName, String pseudo) {
         System.out.println("[Client " + pseudo + "] starting with pseudo " + pseudo);
-        System.out.println("[Cliyent " + pseudo + "] connecting to " + hostName + ":" + port);
+        System.out.println("[Client " + pseudo + "] connecting to " + hostName + ":" + port);
         String answer;
 
-        try (Socket socket = new Socket(hostName, port);
-             BufferedReader in =
-                     new BufferedReader(
-                             new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-             BufferedWriter out =
-                     new BufferedWriter(
-                             new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
-            System.out.println("[Client " + pseudo + "] connected to " + hostName + ":" + port);
+        try {
+            socket = new Socket(hostName, port);
+            try (BufferedReader in =
+                         new BufferedReader(
+                                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                 BufferedWriter out =
+                         new BufferedWriter(
+                                 new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
+                System.out.println("[Client " + pseudo + "] connected to " + hostName + ":" + port);
 
-            while (!socket.isClosed()) {
-                Join(out);
-                answer = in.readLine();
-                AnswerToJoin(answer, out, in);
-                answer = in.readLine();
+                while (!socket.isClosed()) {
+                    Semaphore endgame = new Semaphore(0);
+                    GameLogic gameLogic = new GameLogic(hostName + ":" + port, pseudo, endgame, new quitConnection(socket, endgame));
+                    if (socket.isClosed()) {
+                        break;
+                    }
+                    gameLogic.showLobby();
+                    Thread gamethread = createGamethread(gameLogic);
+                    gamethread.start();
 
-                if (answer == null || !answer.startsWith("START ")) {
-                    throw new Exception("Expected START message");
+                    Join(out);
+                    answer = in.readLine();
+                    AnswerToJoin(answer, out, in);
+                    answer = in.readLine();
+
+                    if (answer == null || !answer.startsWith("START ")) {
+                        throw new Exception("Expected START message");
+                    }
+
+                    System.out.println("[Client " + pseudo +"] Game started: " + answer);
+                    String[] parsedInput = answer.split(" ");
+                    String inputText = answer.substring(parsedInput[0].length() + 1);
+                    gameLogic.startGame(inputText);
+
+                    System.out.println("[Client " + pseudo +"] The ui started");
+                    endgame.acquire();
+                    if (socket.isClosed()) {
+                        System.out.println("[Client " + pseudo +"]leaving the game");
+                        break;
+                    }
+                    System.out.println("[Client " + pseudo +"]game finished");
+                    Commit(out, getCommitAnswer(gameLogic));
+                    answer = in.readLine();
+                    int pos = AnswerToCommit(answer, out, in, gameLogic);
+                    System.out.println("[Client " + pseudo +"] The position achieved by "+ pseudo +" in the game is " + pos);
+                    gameLogic.finishGame(pos);
+                    gamethread.join();
                 }
 
-                System.out.println("Game started: " + answer);
-                Commit(out, getCommitAnswer());
-                answer = in.readLine();
-                int pos = AnswerToCommit(answer, out, in);
-                System.out.println("The position in the classment of the client is " + pos);
+                System.out.println("[Client " + pseudo + "] closing connection");
             }
-
-            System.out.println("[Client " + pseudo + "] closing connection");
         } catch (Exception e) {
             System.out.println("[Client " + pseudo + "] exception: " + e);
+        } finally {
+            if (socket != null && !socket.isClosed()) {
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                }
+            }
         }
+    }
+
+    private static Thread createGamethread(GameLogic gameLogic) {
+        Thread gamethread = new Thread(() -> {
+            try {
+                gameLogic.getUi().start();
+            } catch (IOException e) {
+                throw new RuntimeException("Erreur lors du lancement de la partie locale", e);
+            }
+        });
+        gamethread.setDaemon(true);
+        return gamethread;
     }
 
     /**
@@ -73,7 +118,7 @@ class Client {
                         case null:
                             throw new Exception("no ERROR code received");
                         case "4":
-                            System.out.println("Failed to find a server, trying again");
+                            System.out.println("[Client]Failed to find a server, trying again");
                             Join(out);
                             input = in.readLine();
                             AnswerToJoin(input, out, in);
@@ -95,15 +140,15 @@ class Client {
      * @param in input stream
      * @throws Exception throw an exception in case of a very unexpected reply
      */
-    private static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in) throws Exception {
+    private static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in, GameLogic game) throws Exception {
         String[] parsedInput = input.split(" ");
         switch (parsedInput[0]) {
             case null:
                 throw new Exception("No commands to be interpreted");
             case "REDO":
-                Commit(out, getCommitAnswer());
+                Commit(out, getCommitAnswer(game));
                 input = in.readLine();
-                return AnswerToCommit(input, out, in);
+                return AnswerToCommit(input, out, in, game);
             case "RESULT":
                 if (parsedInput.length == 1) {
                     throw new Exception("no position received");
@@ -115,9 +160,9 @@ class Client {
                 } else {
                     switch (parsedInput[1]) {
                         case "2":
-                            Commit(out, getCommitAnswer());
+                            Commit(out, getCommitAnswer(game));
                             input = in.readLine();
-                            return AnswerToCommit(input, out, in);
+                            return AnswerToCommit(input, out, in, game);
                         case "3":
                             throw new Exception("Tried to commit while not even in a game or having waited for it to start");
                     }
@@ -151,9 +196,31 @@ class Client {
     /**
      * fetches the client's answer.
      */
-    static String getCommitAnswer() {
-        String answer = "";
-        //todo implement the interaction with the cli
-        return answer;
+    static String getCommitAnswer(GameLogic game) {
+        return game.getTypedText();
+    }
+
+
+    static class quitConnection implements Runnable {
+        Socket socket;
+        Semaphore end;
+        quitConnection(Socket socketToClose, Semaphore endGame) {
+            socket = socketToClose;
+            end = endGame;
+        }
+        /**
+         * Runs this operation.
+         */
+        @Override
+        public void run() {
+            try {
+                if (socket != null) {
+                    socket.close();
+                }
+                end.release();
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
     }
 }

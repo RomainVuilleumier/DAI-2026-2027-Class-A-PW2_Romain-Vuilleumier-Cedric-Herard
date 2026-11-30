@@ -28,6 +28,9 @@ public class TerminalUi {
             " |____/ \\__,_|\\___|\\__|_|_|\\___/   \\____|_| |_|____(_)_| \\_\\_|  |_|  \\_/   "
     };
 
+    private static final long IDLE_SLEEP_MS = 15L;
+    private static final long STATS_REFRESH_INTERVAL_MS = 50L;
+
     /**
      * Phases d'affichage de l'interface.
      */
@@ -58,6 +61,8 @@ public class TerminalUi {
     private volatile GamePhase phase = GamePhase.Lobby;
     private volatile LocalResult localResult;
     private volatile boolean running = false;
+    private volatile boolean phaseChanged = true;
+    private volatile boolean dirty = true;
 
     private KeyHandler keyHandler;
     private Terminal terminal;
@@ -91,7 +96,12 @@ public class TerminalUi {
      * @param newPhase nouvelle phase à afficher (non nulle)
      */
     public void setPhase(GamePhase newPhase) {
-        this.phase = Objects.requireNonNull(newPhase);
+        GamePhase next = Objects.requireNonNull(newPhase);
+        if (this.phase != next) {
+            this.phase = next;
+            this.phaseChanged = true;
+            this.dirty = true;
+        }
     }
 
     /**
@@ -106,10 +116,11 @@ public class TerminalUi {
     /**
      * Enregistre le résultat final et la position du joueur local reçus du serveur.
      *
-     * @param result statistiques finales et rang du joueur local (non nul)
+     * @param result statistiques finales et rang du joueur local
      */
     public void setLocalResult(LocalResult result) {
-        this.localResult = Objects.requireNonNull(result);
+        this.localResult = result;
+        this.dirty = true;
     }
 
     /**
@@ -124,6 +135,8 @@ public class TerminalUi {
         this.screen.startScreen();
         this.screen.setCursorPosition(null);
         this.running = true;
+        this.phaseChanged = true;
+        this.dirty = true;
 
         try {
             inputAndRenderLoop();
@@ -153,35 +166,77 @@ public class TerminalUi {
     }
 
     /**
-     * Boucle principale qui redessine l'écran selon la phase courante et traite les événements clavier.
+     * Boucle principale qui traite les événements clavier et redessine l'écran selon la phase courante.
      *
      * @throws IOException en cas d'erreur lors du rendu ou de la lecture
      */
     private void inputAndRenderLoop() throws IOException {
+        long lastRenderMs = 0L;
+
         while (running) {
-            switch (phase) {
-                case Lobby -> renderLobbyPhase();
-                case Game -> renderGamePhase();
-                case Finish -> renderFinishPhase();
+            boolean hadInput = pollKeys();
+            if (!running) {
+                break;
             }
 
-            KeyStroke key;
-            while ((key = screen.pollInput()) != null) {
-                if (keyHandler != null && keyHandler.handleKey(key, phase == GamePhase.Game)) {
-                    running = false;
-                    phase = GamePhase.Finish;
-                    break;
-                }
+            long nowMs = System.currentTimeMillis();
+            boolean liveGameTick = phase == GamePhase.Game && (nowMs - lastRenderMs) >= STATS_REFRESH_INTERVAL_MS;
+
+            if (phaseChanged || dirty || hadInput || liveGameTick) {
+                renderCurrentPhase();
+                lastRenderMs = System.currentTimeMillis();
+                dirty = false;
+            } else {
+                sleepQuietly();
             }
         }
     }
 
     /**
-     * Dessine l'écran d'attente (Lobby) avec l'ASCII art et le message d'attente.
+     * Vide les touches en attente et les transmet au {@link KeyHandler}.
+     *
+     * @return {@code true} si au moins une touche a été reçue
+     * @throws IOException en cas d'erreur de lecture clavier
+     */
+    private boolean pollKeys() throws IOException {
+        boolean hadInput = false;
+        KeyStroke key;
+        while ((key = screen.pollInput()) != null) {
+            hadInput = true;
+            if (keyHandler != null && keyHandler.handleKey(key, phase == GamePhase.Game,phase == GamePhase.Finish)) {
+                running = false;
+                phase = GamePhase.Finish;
+                break;
+            }
+        }
+        return hadInput;
+    }
+
+    /**
+     * Met le thread en pause pendant la durée indiquée sans propager d'interruption.
+     */
+    private void sleepQuietly() {
+        try {
+            Thread.sleep(TerminalUi.IDLE_SLEEP_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            running = false;
+        }
+    }
+
+    /**
+     * Effectue le rendu de la phase courante en forçant un rafraîchissement complet
+     * lors d'un changement de phase ou d'un redimensionnement.
      *
      * @throws IOException en cas d'erreur lors du rafraîchissement de l'écran
      */
-    private void renderLobbyPhase() throws IOException {
+    private void renderCurrentPhase() throws IOException {
+        boolean fullRedraw = phaseChanged;
+        if (phaseChanged) {
+            phaseChanged = false;
+            screen.clear();
+        }
+
         TerminalSize size = getTerminalSize();
         int width = size.getColumns();
         int height = size.getRows();
@@ -190,6 +245,19 @@ public class TerminalUi {
         graphics.setBackgroundColor(TextColor.ANSI.BLACK);
         graphics.fill(' ');
 
+        switch (phase) {
+            case Lobby -> renderLobbyPhase(graphics, width, height);
+            case Game -> renderGamePhase(graphics, width, height);
+            case Finish -> renderFinishPhase(graphics, width, height);
+        }
+
+        screen.refresh(fullRedraw ? Screen.RefreshType.COMPLETE : Screen.RefreshType.DELTA);
+    }
+
+    /**
+     * Dessine l'écran d'attente (Lobby) avec l'ASCII art et le message d'attente.
+     */
+    private void renderLobbyPhase(TextGraphics graphics, int width, int height) {
         drawHeader(graphics, width, "LOBBY");
 
         graphics.setForegroundColor(TextColor.ANSI.CYAN_BRIGHT);
@@ -204,24 +272,12 @@ public class TerminalUi {
         graphics.setForegroundColor(TextColor.ANSI.YELLOW);
         graphics.putString(2, Math.min(row + 2, height - 3),
                 truncate("En attente du début de la partie...", width - 4), SGR.BOLD);
-
-        screen.refresh(Screen.RefreshType.DELTA);
     }
 
     /**
      * Dessine l'en-tête, le texte cible, la saisie du joueur et la barre de statistiques pendant la partie.
-     *
-     * @throws IOException en cas d'erreur lors du rafraîchissement de l'écran
      */
-    private void renderGamePhase() throws IOException {
-        TerminalSize size = getTerminalSize();
-        int width = size.getColumns();
-        int height = size.getRows();
-
-        TextGraphics graphics = screen.newTextGraphics();
-        graphics.setBackgroundColor(TextColor.ANSI.BLACK);
-        graphics.fill(' ');
-
+    private void renderGamePhase(TextGraphics graphics, int width, int height) {
         drawHeader(graphics, width, "COURSE");
 
         graphics.setForegroundColor(TextColor.ANSI.YELLOW);
@@ -242,24 +298,12 @@ public class TerminalUi {
 
         graphics.setForegroundColor(calculator.isFinished() ? TextColor.ANSI.GREEN_BRIGHT : TextColor.ANSI.WHITE_BRIGHT);
         graphics.putString(0, statsRow, truncate(stats, width), SGR.BOLD);
-
-        screen.refresh(Screen.RefreshType.DELTA);
     }
 
     /**
      * Dessine l'écran de fin avec les statistiques et la position du joueur local.
-     *
-     * @throws IOException en cas d'erreur lors du rafraîchissement de l'écran
      */
-    private void renderFinishPhase() throws IOException {
-        TerminalSize size = getTerminalSize();
-        int width = size.getColumns();
-        int height = size.getRows();
-
-        TextGraphics graphics = screen.newTextGraphics();
-        graphics.setBackgroundColor(TextColor.ANSI.BLACK);
-        graphics.fill(' ');
-
+    private void renderFinishPhase(TextGraphics graphics, int width, int height) {
         drawHeader(graphics, width, "RÉSULTATS");
 
         LocalResult result = localResult != null
@@ -276,8 +320,8 @@ public class TerminalUi {
         graphics.putString(2, 6, truncate(String.format("WPM : %.1f", result.wpm()), width - 4));
         graphics.putString(2, 7, truncate(String.format("Précision : %.1f%%", result.accuracyPercent()), width - 4));
         graphics.putString(2, 8, truncate(String.format("Temps : %.1fs", result.elapsedSeconds()), width - 4));
-
-        screen.refresh(Screen.RefreshType.DELTA);
+        graphics.setForegroundColor(TextColor.ANSI.CYAN_BRIGHT);
+        graphics.putString(2, height-4, truncate("[Enter] pour Rejouer", width - 16));
     }
 
     /**
@@ -301,7 +345,11 @@ public class TerminalUi {
      */
     private TerminalSize getTerminalSize() {
         TerminalSize size = screen.doResizeIfNecessary();
-        return size != null ? size : screen.getTerminalSize();
+        if (size != null) {
+            phaseChanged = true;
+            return size;
+        }
+        return screen.getTerminalSize();
     }
 
     /**

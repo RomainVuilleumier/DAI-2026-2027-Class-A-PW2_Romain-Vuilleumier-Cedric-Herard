@@ -2,6 +2,7 @@ package Dactilo.Client;
 
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.concurrent.Semaphore;
 
 /**
  * Moteur de calcul pour le suivi de frappe, la progression, la précision et les WPM.
@@ -20,10 +21,12 @@ public class TypeCalculator {
         WRONG
     }
 
-    private final String targetText;
+    private volatile String targetText;
     private final ArrayList<CharStatus> statuses;
     private final StringBuilder typedBuffer;
+    private final Semaphore end;
 
+    private boolean started = false;
     private long startTimeNanos = -1L;
     private long endTimeNanos = -1L;
 
@@ -32,15 +35,37 @@ public class TypeCalculator {
     private int currentIndex = 0;
 
     /**
+     * Initialise le calculateur sans texte cible prédéfini (en attente du démarrage de la manche).
+     *
+     * @param endgame sémaphore libéré lorsque le texte est entièrement saisi (peut être {@code null})
+     */
+    public TypeCalculator(Semaphore endgame) {
+        this("", endgame);
+    }
+
+    /**
      * Initialise le calculateur avec le texte cible à saisir.
      *
      * @param targetText texte de référence (non nul)
+     * @param endgame    sémaphore libéré lorsque le texte est entièrement saisi (peut être {@code null})
      */
-    public TypeCalculator(String targetText) {
+    public TypeCalculator(String targetText, Semaphore endgame) {
         this.targetText = Objects.requireNonNull(targetText, "targetText must not be null");
         this.statuses = new ArrayList<>(targetText.length());
         this.typedBuffer = new StringBuilder();
+        this.end = endgame;
         reset();
+    }
+
+    /**
+     * Définit un nouveau texte cible et réinitialise les statistiques de frappe.
+     *
+     * @param targetText nouveau texte de référence (non nul)
+     */
+    public synchronized void setTargetText(String targetText) {
+        this.targetText = Objects.requireNonNull(targetText, "targetText must not be null");
+        reset();
+        this.started = !this.targetText.isEmpty();
     }
 
     /**
@@ -49,8 +74,8 @@ public class TypeCalculator {
      *
      * @param typedChar caractère saisi par l'utilisateur
      */
-    public void onCharTyped(char typedChar) {
-        if (isFinished() || targetText.isEmpty()) {
+    public synchronized void onCharTyped(char typedChar) {
+        if (isFinished() || targetText.isEmpty() || !started) {
             return;
         }
 
@@ -79,6 +104,9 @@ public class TypeCalculator {
 
         if (isFinished()) {
             endTimeNanos = System.nanoTime();
+            if (end != null) {
+                end.release();
+            }
         }
     }
 
@@ -86,7 +114,7 @@ public class TypeCalculator {
      * Recule d'un caractère si possible : retire les caractères ajoutés au-delà du texte cible
      * et repasse les positions du texte cible en {@link CharStatus#PENDING}.
      */
-    public void onBackspace() {
+    public synchronized void onBackspace() {
         if (currentIndex <= 0 || typedBuffer.isEmpty()) {
             return;
         }
@@ -103,7 +131,8 @@ public class TypeCalculator {
     /**
      * Réinitialise l'état de la saisie, les compteurs et le chronomètre.
      */
-    public void reset() {
+    public synchronized void reset() {
+        this.started = false;
         this.startTimeNanos = -1L;
         this.endTimeNanos = -1L;
         this.totalKeystrokes = 0;
@@ -130,7 +159,7 @@ public class TypeCalculator {
      *
      * @return chaîne saisie
      */
-    public String getTypedText() {
+    public synchronized String getTypedText() {
         return typedBuffer.toString();
     }
 
@@ -140,7 +169,7 @@ public class TypeCalculator {
      * @param index indice du caractère
      * @return statut du caractère ({@link CharStatus#PENDING}, {@link CharStatus#CORRECT} ou {@link CharStatus#WRONG})
      */
-    public CharStatus getStatusAt(int index) {
+    public synchronized CharStatus getStatusAt(int index) {
         if (index < 0 || index >= statuses.size()) {
             return CharStatus.WRONG;
         }
@@ -152,7 +181,7 @@ public class TypeCalculator {
      *
      * @return position courante
      */
-    public int getCurrentIndex() {
+    public synchronized int getCurrentIndex() {
         return currentIndex;
     }
 
@@ -162,12 +191,18 @@ public class TypeCalculator {
      *
      * @return {@code true} si le texte écrit correspond exactement au texte cible, {@code false} sinon
      */
-    public boolean isFinished() {
-        if (targetText.isEmpty()) {
+    public synchronized boolean isFinished() {
+        if (!started || targetText.isEmpty()) {
+            return false;
+        }
+        if (typedBuffer.length() == targetText.length()
+                && typedBuffer.toString().equals(targetText)) {
+            if (end != null) {
+                end.release();
+            }
             return true;
         }
-        return typedBuffer.length() == targetText.length()
-                && typedBuffer.toString().equals(targetText);
+        return false;
     }
 
     /**
@@ -176,9 +211,9 @@ public class TypeCalculator {
      *
      * @return progression en pourcentage (0.0 à 100.0)
      */
-    public double getProgressPercent() {
+    public synchronized double getProgressPercent() {
         if (targetText.isEmpty()) {
-            return 100.0;
+            return 0.0;
         }
         int matchedPrefix = 0;
         int limit = Math.min(typedBuffer.length(), targetText.length());
@@ -197,7 +232,7 @@ public class TypeCalculator {
      *
      * @return précision en pourcentage (0.0 à 100.0)
      */
-    public double getAccuracyPercent() {
+    public synchronized double getAccuracyPercent() {
         if (totalKeystrokes == 0) {
             return 100.0;
         }
@@ -209,7 +244,7 @@ public class TypeCalculator {
      *
      * @return durée écoulée en secondes
      */
-    public double getElapsedSeconds() {
+    public synchronized double getElapsedSeconds() {
         if (startTimeNanos < 0L) {
             return 0.0;
         }
@@ -222,7 +257,7 @@ public class TypeCalculator {
      *
      * @return vitesse en WPM
      */
-    public double getWpm() {
+    public synchronized double getWpm() {
         double elapsedMinutes = getElapsedSeconds() / 60.0;
         if (elapsedMinutes <= 0.0 || correctKeystrokes == 0) {
             return 0.0;

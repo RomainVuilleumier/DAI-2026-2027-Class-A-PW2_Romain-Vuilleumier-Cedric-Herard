@@ -15,16 +15,16 @@ public class Server {
     static void Start(final int port, final int nbLobbies, final int nbClientPerLobby, final String pathToTextFile) {
         try (ServerSocket serverSocket = new ServerSocket(port);
              ExecutorService executorClient = Executors.newFixedThreadPool(nbLobbies * nbClientPerLobby)) {
-            System.out.println("[Server] starting with id ");
+            System.out.println("[Server] starting");
             System.out.println("[Server] listening on port " + port);
             String goal;
-            for (int i = 0; i < nbLobbies; i++) {
-                try(BufferedReader inFile = new BufferedReader (new FileReader(pathToTextFile, StandardCharsets.UTF_8))){
-                    goal = inFile.readLine();
-                } catch (IOException e) {
-                    throw new RuntimeException("File too short or not found, exception : ", e);
+            try(BufferedReader inFile = new BufferedReader (new FileReader(pathToTextFile, StandardCharsets.UTF_8))){
+                for (int i = 0; i < nbLobbies; i++) {
+                        goal = inFile.readLine();
+                    new GameData(goal, nbClientPerLobby); //the creation places itself in the queue of games to be filled
                 }
-                new GameData(goal, nbClientPerLobby); //the creation places itself in the queue of games to be filled
+            } catch (IOException e) {
+                throw new RuntimeException("[Server] File too short or not found, exception : ", e);
             }
             while (!serverSocket.isClosed()) {
                 Socket clientSocket = serverSocket.accept();
@@ -61,12 +61,20 @@ public class Server {
                                 + ":"
                                 + socket.getPort());
 
-
+                SimplePair<String, Boolean> output;
                 while (!socket.isClosed()) {
-                    String input = in.readLine(); //we disigned the whole system so that the \n is the end of the message
+                    String input = in.readLine(); //we designed the whole system so that the \n is the end of the message
                     System.out.println("[Server] received textual data from client: " + input);
                     if (socket.isClosed()) continue;
-                    SimplePair<String, Boolean> output = commandInterpreter(input, currentGame.getSecond().goal);
+                    if (currentGame != null){
+                        output = commandInterpreter(input, currentGame.getSecond().goal);
+                    } else {
+                        output = commandInterpreter(input, null);
+                    }
+                    if (output == null){
+                        break;
+                    }
+
                     System.out.println("[Server] sends it's reply to the client: " + output.getFirst());
                     if (socket.isClosed()) continue;
                     out.write(output.getFirst() + "\n");
@@ -74,23 +82,22 @@ public class Server {
                     if (output.getSecond()) { //joined a game
                         System.out.println("[Server] waits for the game to start");
                         try {
-                            currentGame.getSecond().gate.await();
+                            currentGame.getSecond().waitStart();
                             System.out.println("[Server] game started");
                             if (socket.isClosed()) continue;
                             out.write("START " + currentGame.getSecond().goal + "\n");
                             out.flush();
                         } catch (InterruptedException e) {
-                            System.out.println("Stopped waiting without the game starting");
+                            System.out.println("[Server] Stopped waiting without the game starting");
                             Thread.currentThread().interrupt();
                         }
                     }
                 }
-
-                System.out.println("[Server] closing connection");
             } catch (Exception e) {
                 System.out.println("[Server] exception: " + e);
             } finally {
                 if (currentGame != null) {
+                    System.out.println("[Server] The player " + currentGame.getFirst() + " of a game left");
                     currentGame.getSecond().leaveGame(currentGame.getFirst());
                     currentGame = null;
                 }
@@ -106,6 +113,15 @@ public class Server {
          * @throws Exception in case of a very unexpected text given
          */
         private SimplePair<String, Boolean> commandInterpreter(String data, String expectedText) throws Exception {
+            if (data == null){
+                System.out.println("[Server] A player rage quitted");
+                if (currentGame != null) {
+                    System.out.println("[Server] The player " + currentGame.getFirst() + " of a game left");
+                    currentGame.getSecond().leaveGame(currentGame.getFirst());
+                    currentGame = null;
+                }
+                return null;
+            }
             String[] parsedInput = data.split(" ");
             switch (parsedInput[0]) {
                 case null:
