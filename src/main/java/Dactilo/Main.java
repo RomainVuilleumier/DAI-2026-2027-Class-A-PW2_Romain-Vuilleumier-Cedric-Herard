@@ -13,7 +13,7 @@ import picocli.CommandLine.Command;
 )
 public class Main implements Runnable {
 
-    public static void main(String[] args) {
+    static void main(String[] args) {
         int exitCode = new CommandLine(new Main()).execute(args);
         System.exit(exitCode);
     }

@@ -5,19 +5,19 @@ import java.util.Objects;
 import java.util.concurrent.Semaphore;
 
 /**
- * Moteur de calcul pour le suivi de frappe, la progression, la précision et les WPM.
+ * Calculation engine tracking typing progress, character accuracy, elapsed time, and WPM.
  */
 public class TypeCalculator {
 
     /**
-     * État de validation d'un caractère saisi ou du texte cible.
+     * Validation status of a character position relative to the target text.
      */
     public enum CharStatus {
-        /** Caractère du texte cible pas encore atteint. */
+        /** Character position in the target text not yet reached. */
         PENDING,
-        /** Caractère correspondant au texte cible à la même position. */
+        /** Typed character matches the target text at the same index. */
         CORRECT,
-        /** Caractère différent du texte cible ou en dépassement. */
+        /** Typed character differs from the target text or exceeds its length. */
         WRONG
     }
 
@@ -35,19 +35,19 @@ public class TypeCalculator {
     private int currentIndex = 0;
 
     /**
-     * Initialise le calculateur sans texte cible prédéfini (en attente du démarrage de la manche).
+     * Initializes the calculator without a predefined target text (waiting for the round to start).
      *
-     * @param endgame sémaphore libéré lorsque le texte est entièrement saisi (peut être {@code null})
+     * @param endgame semaphore released when the target text is completely and accurately typed (may be {@code null})
      */
     public TypeCalculator(Semaphore endgame) {
         this("", endgame);
     }
 
     /**
-     * Initialise le calculateur avec le texte cible à saisir.
+     * Initializes the calculator with the target reference text to be typed.
      *
-     * @param targetText texte de référence (non nul)
-     * @param endgame    sémaphore libéré lorsque le texte est entièrement saisi (peut être {@code null})
+     * @param targetText reference text (must not be {@code null})
+     * @param endgame    semaphore released when the target text is completely and accurately typed (may be {@code null})
      */
     public TypeCalculator(String targetText, Semaphore endgame) {
         this.targetText = Objects.requireNonNull(targetText, "targetText must not be null");
@@ -58,9 +58,9 @@ public class TypeCalculator {
     }
 
     /**
-     * Définit un nouveau texte cible et réinitialise les statistiques de frappe.
+     * Sets a new target text and resets all typing metrics and state.
      *
-     * @param targetText nouveau texte de référence (non nul)
+     * @param targetText new reference text (must not be {@code null})
      */
     public synchronized void setTargetText(String targetText) {
         this.targetText = Objects.requireNonNull(targetText, "targetText must not be null");
@@ -69,10 +69,10 @@ public class TypeCalculator {
     }
 
     /**
-     * Enregistre la saisie d'un caractère à la position courante, autorise le dépassement
-     * de longueur et met à jour le chronomètre si le texte est identique à la référence.
+     * Records a character typed at the current cursor position, allows over-typing beyond
+     * target length, and stops the timer once the typed string matches the target text.
      *
-     * @param typedChar caractère saisi par l'utilisateur
+     * @param typedChar character typed by the user
      */
     public synchronized void onCharTyped(char typedChar) {
         if (isFinished() || targetText.isEmpty() || !started) {
@@ -111,8 +111,8 @@ public class TypeCalculator {
     }
 
     /**
-     * Recule d'un caractère si possible : retire les caractères ajoutés au-delà du texte cible
-     * et repasse les positions du texte cible en {@link CharStatus#PENDING}.
+     * Moves the cursor back by one character if possible: removes characters typed past
+     * the target length and resets positions within the target text to {@link CharStatus#PENDING}.
      */
     public synchronized void onBackspace() {
         if (currentIndex <= 0 || typedBuffer.isEmpty()) {
@@ -129,7 +129,7 @@ public class TypeCalculator {
     }
 
     /**
-     * Réinitialise l'état de la saisie, les compteurs et le chronomètre.
+     * Resets the input buffer, keystroke counters, character statuses, and timer.
      */
     public synchronized void reset() {
         this.started = false;
@@ -146,28 +146,28 @@ public class TypeCalculator {
     }
 
     /**
-     * Retourne le texte cible à taper.
+     * Returns the target reference text to be typed.
      *
-     * @return texte de référence
+     * @return reference text
      */
     public String getTargetText() {
         return targetText;
     }
 
     /**
-     * Retourne le texte actuellement écrit.
+     * Returns the string currently typed by the user.
      *
-     * @return chaîne saisie
+     * @return typed text
      */
     public synchronized String getTypedText() {
         return typedBuffer.toString();
     }
 
     /**
-     * Retourne l'état d'un caractère donné.
+     * Returns the validation status of a character at a given index.
      *
-     * @param index indice du caractère
-     * @return statut du caractère ({@link CharStatus#PENDING}, {@link CharStatus#CORRECT} ou {@link CharStatus#WRONG})
+     * @param index character position
+     * @return character status ({@link CharStatus#PENDING}, {@link CharStatus#CORRECT}, or {@link CharStatus#WRONG})
      */
     public synchronized CharStatus getStatusAt(int index) {
         if (index < 0 || index >= statuses.size()) {
@@ -177,19 +177,18 @@ public class TypeCalculator {
     }
 
     /**
-     * Retourne l'indice courant de frappe.
+     * Returns the current cursor index in the typed buffer.
      *
-     * @return position courante
+     * @return current character index
      */
     public synchronized int getCurrentIndex() {
         return currentIndex;
     }
 
     /**
-     * Indique si la saisie est terminée, c'est-à-dire si le texte écrit est strictement
-     * identique au texte de référence.
+     * Checks whether typing is complete, i.e., the typed text strictly matches the target text.
      *
-     * @return {@code true} si le texte écrit correspond exactement au texte cible, {@code false} sinon
+     * @return {@code true} if the typed text equals the target text, {@code false} otherwise
      */
     public synchronized boolean isFinished() {
         if (!started || targetText.isEmpty()) {
@@ -206,10 +205,10 @@ public class TypeCalculator {
     }
 
     /**
-     * Calcule le pourcentage de progression par rapport à la longueur du texte cible.
-     * Si la saisie dépasse la longueur du texte cible, la progression est plafonnée à 100 %.
+     * Computes completion progress as a percentage of the target text length.
+     * Capped at 100% if input exceeds the target length.
      *
-     * @return progression en pourcentage (0.0 à 100.0)
+     * @return progress percentage (0.0 to 100.0)
      */
     public synchronized double getProgressPercent() {
         if (targetText.isEmpty()) {
@@ -228,9 +227,9 @@ public class TypeCalculator {
     }
 
     /**
-     * Calcule la précision globale en pourcentage sur l'ensemble des frappes effectuées.
+     * Computes overall typing accuracy as a percentage across all keystrokes made.
      *
-     * @return précision en pourcentage (0.0 à 100.0)
+     * @return accuracy percentage (0.0 to 100.0)
      */
     public synchronized double getAccuracyPercent() {
         if (totalKeystrokes == 0) {
@@ -240,9 +239,9 @@ public class TypeCalculator {
     }
 
     /**
-     * Retourne le temps écoulé en secondes depuis la première frappe.
+     * Returns the elapsed time in seconds since the first keystroke.
      *
-     * @return durée écoulée en secondes
+     * @return elapsed duration in seconds
      */
     public synchronized double getElapsedSeconds() {
         if (startTimeNanos < 0L) {
@@ -253,9 +252,9 @@ public class TypeCalculator {
     }
 
     /**
-     * Calcule la vitesse en mots par minute (WPM), sur la base standard de 5 caractères par mot.
+     * Computes typing speed in words per minute (WPM), based on the standard 5 characters per word.
      *
-     * @return vitesse en WPM
+     * @return typing speed in WPM
      */
     public synchronized double getWpm() {
         double elapsedMinutes = getElapsedSeconds() / 60.0;

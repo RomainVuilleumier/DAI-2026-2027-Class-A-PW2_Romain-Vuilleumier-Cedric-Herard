@@ -6,22 +6,36 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * TCP server for Dactilo that initializes game lobbies from a text file,
+ * accepts concurrent client connections, and interprets protocol commands.
+ */
 public class Server {
+
     private static final String NOT_A_COMMAND = "ERROR 1";
     private static final String WRONG_FORMAT = "ERROR 2";
     private static final String WRONG_MOMENT = "ERROR 3";
     private static final String COMMAND_FAILED = "ERROR 4";
 
+    /**
+     * Starts the TCP server socket, pre-populates game lobbies from the target text file,
+     * and dispatches incoming client connections to a fixed thread pool.
+     *
+     * @param port             TCP port on which the server listens
+     * @param nbLobbies        number of {@link GameData} lobbies to initialize
+     * @param nbClientPerLobby maximum number of players per lobby
+     * @param pathToTextFile   path to the UTF-8 text file supplying one target sentence per lobby
+     */
     static void Start(final int port, final int nbLobbies, final int nbClientPerLobby, final String pathToTextFile) {
         try (ServerSocket serverSocket = new ServerSocket(port);
              ExecutorService executorClient = Executors.newFixedThreadPool(nbLobbies * nbClientPerLobby)) {
             System.out.println("[Server] starting");
             System.out.println("[Server] listening on port " + port);
             String goal;
-            try(BufferedReader inFile = new BufferedReader (new FileReader(pathToTextFile, StandardCharsets.UTF_8))){
+            try (BufferedReader inFile = new BufferedReader(new FileReader(pathToTextFile, StandardCharsets.UTF_8))) {
                 for (int i = 0; i < nbLobbies; i++) {
-                        goal = inFile.readLine();
-                    new GameData(goal, nbClientPerLobby); //the creation places itself in the queue of games to be filled
+                    goal = inFile.readLine();
+                    new GameData(goal, nbClientPerLobby);
                 }
             } catch (IOException e) {
                 throw new RuntimeException("[Server] File too short or not found, exception : ", e);
@@ -35,20 +49,32 @@ public class Server {
         }
     }
 
-    static class ClientHandler implements Runnable {
-        private final Socket socket;
-        private SimplePair<Integer, GameData> currentGame;
+    /**
+     * Handles communication and protocol state for a single connected TCP client.
+     */
+    public static class ClientHandler implements Runnable {
 
+        private final Socket socket;
+
+        /** Pair holding the client's slot ID and joined {@link GameData}, or {@code null} if not in a lobby. */
+        public SimplePair<Integer, GameData> currentGame;
+
+        /**
+         * Creates a handler bound to a connected client socket.
+         *
+         * @param socket connected client {@link Socket}
+         */
         public ClientHandler(Socket socket) {
             this.socket = socket;
         }
 
         /**
-         * command to be run by the client
+         * Reads UTF-8 lines from the client socket, interprets protocol commands,
+         * waits for lobby start when appropriate, and cleans up lobby membership on exit.
          */
         @Override
         public void run() {
-            try (socket; // This allows to use try-with-resources with the socket
+            try (socket;
                  BufferedReader in =
                          new BufferedReader(
                                  new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -63,15 +89,15 @@ public class Server {
 
                 SimplePair<String, Boolean> output;
                 while (!socket.isClosed()) {
-                    String input = in.readLine(); //we designed the whole system so that the \n is the end of the message
+                    String input = in.readLine();
                     System.out.println("[Server] received textual data from client: " + input);
                     if (socket.isClosed()) continue;
-                    if (currentGame != null){
+                    if (currentGame != null) {
                         output = commandInterpreter(input, currentGame.getSecond().goal);
                     } else {
                         output = commandInterpreter(input, null);
                     }
-                    if (output == null){
+                    if (output == null) {
                         break;
                     }
 
@@ -79,7 +105,7 @@ public class Server {
                     if (socket.isClosed()) continue;
                     out.write(output.getFirst() + "\n");
                     out.flush();
-                    if (output.getSecond()) { //joined a game
+                    if (output.getSecond()) {
                         System.out.println("[Server] waits for the game to start");
                         try {
                             currentGame.getSecond().waitStart();
@@ -105,15 +131,17 @@ public class Server {
         }
 
         /**
-         * interpreter for the command given by the client
+         * Interprets a single protocol line sent by the client and produces the response
+         * along with a flag indicating whether the client should wait for the lobby to start.
          *
-         * @param data         the text input
-         * @param expectedText the goal of the game, the expected result in case of a commit
-         * @return a pair of string and boolean where the string is the output to be sent and the boolean is if the client should wait for the game to start
-         * @throws Exception in case of a very unexpected text given
+         * @param data         raw line read from the client, or {@code null} on EOF/disconnect
+         * @param expectedText expected target text of the active game, or {@code null} if none
+         * @return a {@link SimplePair} of (response message, waitForStart flag), or {@code null}
+         *         when the client disconnects
+         * @throws Exception if a null command token is encountered
          */
-        private SimplePair<String, Boolean> commandInterpreter(String data, String expectedText) throws Exception {
-            if (data == null){
+        public SimplePair<String, Boolean> commandInterpreter(String data, String expectedText) throws Exception {
+            if (data == null) {
                 System.out.println("[Server] A player rage quitted");
                 if (currentGame != null) {
                     System.out.println("[Server] The player " + currentGame.getFirst() + " of a game left");
@@ -143,7 +171,7 @@ public class Server {
                     } else if (currentGame == null || !currentGame.getSecond().Started()) {
                         return new SimplePair<>(WRONG_MOMENT, false);
                     } else {
-                        String inputText = data.substring(parsedInput[0].length() + 1); //we ignore the command and the space after it
+                        String inputText = data.substring(parsedInput[0].length() + 1);
                         if (inputText.compareTo(expectedText) == 0) {
                             SimplePair<String, Boolean> temp = new SimplePair<>("RESULT " + currentGame.getSecond().getPosition(), false);
                             currentGame.getSecond().leaveGame(currentGame.getFirst());
