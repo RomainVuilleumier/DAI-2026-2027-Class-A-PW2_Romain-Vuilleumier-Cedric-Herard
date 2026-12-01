@@ -176,7 +176,7 @@ docker run -d \
   --name dactilo-server \
   --network dactilo-net \
   -p 1234:1234/tcp \
-  ghcr.io/<github-owner>/dactilo:latest \
+  ghcr.io/<RomainVuilleumier>/dactilo:latest \
   server --tcp-port 1234 --maxLobbies 10 --playerperlobby 2 --textfile /app/dactilo.txt
 ```
 
