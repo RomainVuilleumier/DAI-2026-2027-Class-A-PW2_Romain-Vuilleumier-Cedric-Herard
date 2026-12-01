@@ -1,5 +1,3 @@
-package client;
-
 import Dactilo.Client.GameLogic;
 import Dactilo.Client.KeyHandler;
 import Dactilo.Client.TypeCalculator;
@@ -15,14 +13,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Tests unitaires locaux couvrant la logique de frappe, la gestion des touches
- * et les transitions d'état côté client sans dépendance réseau ni affichage interactif.
+ * Local unit tests covering typing calculation logic, keyboard input handling,
+ * and client-side state transitions without network dependencies or interactive terminal rendering.
  */
 class TypingTest {
 
     /**
-     * Vérifie l'état initial d'un {@link TypeCalculator} avant le démarrage d'une manche
-     * et s'assure que la partie n'est pas marquée comme terminée dans le lobby.
+     * Verifies the initial state of a {@link TypeCalculator} before a round starts
+     * and ensures the game is not flagged as finished while in the lobby.
      */
     @Test
     void testCalculatorInitialStateAndLobbyNotFinished() {
@@ -39,10 +37,10 @@ class TypingTest {
     }
 
     /**
-     * Vérifie le calcul de précision, le retour arrière ({@code Backspace}), la progression
-     * partielle puis complète ainsi que la libération du sémaphore de fin de manche.
+     * Verifies accuracy calculation, {@code Backspace} handling, partial and full completion,
+     * and release of the endgame semaphore once the target text is matched.
      *
-     * @throws InterruptedException si la pause entre deux frappes est interrompue
+     * @throws InterruptedException if the sleep interval between simulated keystrokes is interrupted
      */
     @Test
     void testTypingAccuracyBackspaceAndCompletion() throws InterruptedException {
@@ -80,10 +78,10 @@ class TypingTest {
     }
 
     /**
-     * Vérifie que {@link KeyHandler} ignore les saisies hors phase de jeu, applique
-     * le filtre anti-rebond sur les frappes trop rapprochées et déclenche la sortie sur {@code Escape}.
+     * Verifies that {@link KeyHandler} ignores input outside active gameplay, enforces
+     * debounce filtering on rapid keystrokes, and triggers exit on {@code Escape}.
      *
-     * @throws InterruptedException si la pause entre deux frappes est interrompue
+     * @throws InterruptedException if the sleep interval between simulated keystrokes is interrupted
      */
     @Test
     void testKeyHandlerIgnoresInputWhenGameInactiveAndAntiBounce() throws InterruptedException {
@@ -110,10 +108,10 @@ class TypingTest {
     }
 
     /**
-     * Vérifie que la touche {@code Enter} ne provoque un retour au lobby que depuis l'écran
-     * de fin ({@code finishActive = true}) sans déclencher la fermeture réseau.
+     * Verifies that pressing {@code Enter} triggers a return to the lobby only from the
+     * finish screen ({@code finishActive = true}) without invoking network shutdown.
      *
-     * @throws InterruptedException si la pause entre deux frappes est interrompue
+     * @throws InterruptedException if the sleep interval between simulated keystrokes is interrupted
      */
     @Test
     void testEnterOnlyTriggersReturnLobbyOnFinishScreenWithoutExitNetwork() throws InterruptedException {
@@ -148,10 +146,10 @@ class TypingTest {
     }
 
     /**
-     * Vérifie que l'appel à {@link GameLogic#startGame(String)} réinitialiser correctement
-     * le texte cible, l'index et la saisie de la manche précédente avant de passer en phase {@code Game}.
+     * Verifies that calling {@link GameLogic#startGame(String)} properly resets the target text,
+     * cursor index, and typed input from the previous round before switching to {@code Game} phase.
      *
-     * @throws InterruptedException si la pause entre deux frappes est interrompue
+     * @throws InterruptedException if the sleep interval between simulated keystrokes is interrupted
      */
     @Test
     void testGameLogicStartGameResetsPreviousState() throws InterruptedException {

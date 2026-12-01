@@ -7,14 +7,23 @@ import java.util.concurrent.Semaphore;
 
 import Dactilo.Server.*;
 
-
+/**
+ * TCP network client for Dactilo that manages the connection lifecycle,
+ * protocol exchange ({@code JOIN}, {@code START}, {@code COMMIT}, {@code REDO}, {@code RESULT}),
+ * and coordination with the local {@link GameLogic} and terminal UI.
+ */
 public class Client {
+
+    /** Active TCP socket connected to the game server. */
     static Socket socket;
+
     /**
-     * starts a client's tcp communication
-     * @param port the port to which he will try to connect
-     * @param hostName the name of the host
-     * @param pseudo the pseudo of the client (only visible client side and)
+     * Connects to the typing server over TCP and runs the client game loop
+     * until the connection is closed or an unrecoverable error occurs.
+     *
+     * @param port     TCP port of the game server
+     * @param hostName hostname or IP address of the game server
+     * @param pseudo   player username displayed in the client UI and logs
      */
     static void Start(int port, String hostName, String pseudo) {
         System.out.println("[Client " + pseudo + "] starting with pseudo " + pseudo);
@@ -50,22 +59,22 @@ public class Client {
                         throw new Exception("Expected START message");
                     }
 
-                    System.out.println("[Client " + pseudo +"] Game started: " + answer);
+                    System.out.println("[Client " + pseudo + "] Game started: " + answer);
                     String[] parsedInput = answer.split(" ");
                     String inputText = answer.substring(parsedInput[0].length() + 1);
                     gameLogic.startGame(inputText);
 
-                    System.out.println("[Client " + pseudo +"] The ui started");
+                    System.out.println("[Client " + pseudo + "] The ui started");
                     endgame.acquire();
                     if (socket.isClosed()) {
-                        System.out.println("[Client " + pseudo +"]leaving the game");
+                        System.out.println("[Client " + pseudo + "]leaving the game");
                         break;
                     }
-                    System.out.println("[Client " + pseudo +"]game finished");
+                    System.out.println("[Client " + pseudo + "]game finished");
                     Commit(out, getCommitAnswer(gameLogic));
                     answer = in.readLine();
                     int pos = AnswerToCommit(answer, out, in, gameLogic);
-                    System.out.println("[Client " + pseudo +"] The position achieved by "+ pseudo +" in the game is " + pos);
+                    System.out.println("[Client " + pseudo + "] The position achieved by " + pseudo + " in the game is " + pos);
                     gameLogic.finishGame(pos);
                     gamethread.join();
                 }
@@ -84,6 +93,12 @@ public class Client {
         }
     }
 
+    /**
+     * Creates a daemon thread running the Lanterna terminal UI for the current game session.
+     *
+     * @param gameLogic client game controller owning the UI instance
+     * @return configured daemon {@link Thread} for UI rendering and input polling
+     */
     private static Thread createGamethread(GameLogic gameLogic) {
         Thread gamethread = new Thread(() -> {
             try {
@@ -97,11 +112,13 @@ public class Client {
     }
 
     /**
-     * Analyze the answer o the command join
-     * @param input answer given
-     * @param out output stream
-     * @param in input stream
-     * @throws Exception throw an exception in case of a very unexpected reply
+     * Handles the server response to a {@code JOIN} command, retrying when {@code ERROR 4}
+     * indicates no lobby is currently available.
+     *
+     * @param input line received from the server
+     * @param out   UTF-8 writer connected to the server socket
+     * @param in    UTF-8 reader connected to the server socket
+     * @throws Exception if the response is null, malformed, or an unexpected error occurs
      */
     public static void AnswerToJoin(String input, BufferedWriter out, BufferedReader in) throws Exception {
         String[] parsedInput = input.split(" ");
@@ -130,15 +147,18 @@ public class Client {
             default:
                 throw new Exception("Unknown command");
         }
-
     }
 
     /**
-     * Analyze the answer o the command commit
-     * @param input answer given
-     * @param out output stream
-     * @param in input stream
-     * @throws Exception throw an exception in case of a very unexpected reply
+     * Handles the server response to a {@code COMMIT} command, resending the typed text
+     * on {@code REDO} or {@code ERROR 2}, and returning the player's rank on {@code RESULT}.
+     *
+     * @param input line received from the server
+     * @param out   UTF-8 writer connected to the server socket
+     * @param in    UTF-8 reader connected to the server socket
+     * @param game  active {@link GameLogic} instance holding the player's typed text
+     * @return final placement position reported by the server
+     * @throws Exception if the response is null, malformed, or indicates an invalid protocol state
      */
     public static int AnswerToCommit(String input, BufferedWriter out, BufferedReader in, GameLogic game) throws Exception {
         String[] parsedInput = input.split(" ");
@@ -173,10 +193,11 @@ public class Client {
     }
 
     /**
-     * commits an answer
-     * @param out output stream
-     * @param textToCommit text to be commited
-     * @throws IOException the writing failed
+     * Sends a {@code COMMIT <text>} line to the server and flushes the stream.
+     *
+     * @param out          UTF-8 writer connected to the server socket
+     * @param textToCommit typed text submitted for validation
+     * @throws IOException if writing to the output stream fails
      */
     private static void Commit(BufferedWriter out, String textToCommit) throws IOException {
         out.write("COMMIT " + textToCommit + "\n");
@@ -184,9 +205,10 @@ public class Client {
     }
 
     /**
-     * tries to join
-     * @param out output stream
-     * @throws IOException the writing failed
+     * Sends a {@code JOIN} line to the server and flushes the stream.
+     *
+     * @param out UTF-8 writer connected to the server socket
+     * @throws IOException if writing to the output stream fails
      */
     private static void Join(BufferedWriter out) throws IOException {
         out.write("JOIN\n");
@@ -194,22 +216,40 @@ public class Client {
     }
 
     /**
-     * fetches the client's answer.
+     * Retrieves the text currently typed by the player from the round's calculator.
+     *
+     * @param game active {@link GameLogic} instance
+     * @return typed text string
      */
     static String getCommitAnswer(GameLogic game) {
         return game.getCalculator().getTypedText();
     }
 
-
+    /**
+     * Runnable callback that closes the client socket and releases the endgame semaphore
+     * when the player quits early.
+     */
     static class quitConnection implements Runnable {
+
+        /** Socket to close on exit. */
         Socket socket;
+
+        /** Semaphore released to unblock the main client loop. */
         Semaphore end;
+
+        /**
+         * Creates a connection-closing callback bound to a socket and endgame semaphore.
+         *
+         * @param socketToClose client {@link Socket} to close
+         * @param endGame       {@link Semaphore} released after closing the socket
+         */
         quitConnection(Socket socketToClose, Semaphore endGame) {
             socket = socketToClose;
             end = endGame;
         }
+
         /**
-         * Runs this operation.
+         * Closes the socket if present and releases the endgame semaphore.
          */
         @Override
         public void run() {

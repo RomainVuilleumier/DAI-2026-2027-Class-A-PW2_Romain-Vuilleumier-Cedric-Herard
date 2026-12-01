@@ -5,24 +5,34 @@ import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Class to manage a game lobby
+ * Thread-safe representation and queue manager for a multiplayer typing game lobby.
+ * Coordinates slot allocation, synchronized round start via a {@link CyclicBarrier},
+ * finisher placement assignment, and lobby resets.
  */
 public class GameData {
+
+    /** Queue of lobbies currently accepting players. */
     static ConcurrentLinkedQueue<GameData> games = new ConcurrentLinkedQueue<>();
+
     private final AtomicBoolean hasStarted = new AtomicBoolean(false);
     private final AtomicInteger nbClients = new AtomicInteger(0);
     private final int nbSlots;
-    private final AtomicIntegerArray clients; //used as a Boolean atomic array because it does not seem to exist
+    private final AtomicIntegerArray clients;
     private final AtomicInteger nextFinisherPlace = new AtomicInteger(1);
-    private final CyclicBarrier gate;//used to ensure that all threads gets notified by the start of the game
+    private final CyclicBarrier gate;
+
+    /** Lock serializing lobby queue operations and slot state transitions. */
     static ReentrantLock mutex = new ReentrantLock();
+
+    /** Target text that players in this lobby must type. */
     final String goal;
 
     /**
-     * Create a game lobby
+     * Creates a new game lobby with the given target text and capacity,
+     * and registers it in the available lobbies queue.
      *
-     * @param goal            text to be copied by the clients
-     * @param maxNumberClient number of clients the lobby needs to wait
+     * @param goal            target text to be copied by clients
+     * @param maxNumberClient maximum number of players required to fill and start the lobby
      */
     public GameData(String goal, int maxNumberClient) {
         nbSlots = maxNumberClient;
@@ -33,9 +43,10 @@ public class GameData {
     }
 
     /**
-     * command for a client to leave the game lobby
+     * Removes a client from a lobby slot, decrementing active player count and resetting
+     * the lobby when the last active player leaves an already started round.
      *
-     * @param clientId id of the client
+     * @param clientId slot index of the client leaving the lobby
      */
     void leaveGame(int clientId) {
         mutex.lock();
@@ -59,7 +70,7 @@ public class GameData {
     }
 
     /**
-     * resets the game to its original state to allow other clients to come and play another game
+     * Resets the lobby barrier, start flag, and finisher counter so it can host another round.
      */
     void resetGame() {
         gate.reset();
@@ -69,10 +80,10 @@ public class GameData {
     }
 
     /**
-     * Function to add a client in the game
+     * Reserves a slot for a joining client and marks the lobby as started once full.
      *
-     * @return the id of the newly added client
-     * @throws Exception in case the client is joining an already full game
+     * @return assigned slot index for the client
+     * @throws Exception if no free slot is available when attempting to join
      */
     private int clientComes() throws Exception {
         mutex.lock();
@@ -90,10 +101,10 @@ public class GameData {
     }
 
     /**
-     * reserves a slot in the game
+     * Finds and atomically claims the first unoccupied player slot in this lobby.
      *
-     * @return the selected slot
-     * @throws Exception in case the game is somehow already full when trying to access this part
+     * @return index of the reserved slot
+     * @throws Exception if all slots are already occupied
      */
     private int reserveFreeSlot() throws Exception {
         for (int i = 0; i < nbSlots; i++) {
@@ -104,16 +115,16 @@ public class GameData {
         throw new Exception("Trying to join a complete game");
     }
 
-
     /**
-     * Finds and join a game
+     * Finds the first available lobby in the queue and enrolls a client into it.
      *
-     * @return a SimplePair<Integer,GameData> where the Integer accessible by .getFirst() is the id of the client and the GameData accessible by .getSecond() is the game he joined
-     * @throws Exception in case of a badly made logic that lets user join full game (should not happen)
+     * @return a {@link SimplePair} containing the assigned client slot ID and the joined {@link GameData},
+     *         or {@code null} if no lobby is available
+     * @throws Exception if slot reservation fails on a full lobby
      */
     static protected SimplePair<Integer, GameData> findAndJoinGame() throws Exception {
         GameData result;
-        mutex.lock(); //ensures that only one client tries to join a game at the exact same instant
+        mutex.lock();
         result = games.peek();
         if (result == null) {
             mutex.unlock();
@@ -125,37 +136,44 @@ public class GameData {
     }
 
     /**
-     * Gives the position of the client that calls this, considers that it happens only once by client and that he finished at this point
+     * Returns the next finishing rank ({@code 1}-based) for a player who completed the text.
      *
-     * @return his position
+     * @return assigned placement position
      */
     protected int getPosition() {
         return nextFinisherPlace.getAndIncrement();
     }
 
     /**
-     * used to know if a game has started or not
+     * Indicates whether this lobby's round has started.
      *
-     * @return true if it has started, false if not
+     * @return {@code true} if the game has started, {@code false} otherwise
      */
     protected boolean Started() {
         return hasStarted.get();
     }
 
-    public void startGame(){
+    /**
+     * Marks this lobby's game as started.
+     */
+    public void startGame() {
         hasStarted.set(true);
     }
 
     /**
-     * wait for the game to start, watch out, your connection will still be received if you leave while waiting and will not free your slot
-     * @throws BrokenBarrierException uses a barrier that can unexpectedly break depending on the OS
-     * @throws InterruptedException If interrupted, throw an exception
+     * Waits on the lobby's {@link CyclicBarrier} until all required players have joined.
+     *
+     * @throws BrokenBarrierException if the barrier is broken or reset while waiting
+     * @throws InterruptedException   if the waiting thread is interrupted
      */
     void waitStart() throws BrokenBarrierException, InterruptedException {
         gate.await();
     }
 
-    static public void resetQueue(){
+    /**
+     * Clears all lobbies from the available games queue.
+     */
+    static public void resetQueue() {
         games.clear();
     }
 }

@@ -6,28 +6,29 @@ import com.googlecode.lanterna.input.KeyType;
 import java.util.Objects;
 
 /**
- * Gère les entrées clavier pendant la partie et met à jour la saisie ainsi que le calculateur.
+ * Handles keyboard input during gameplay and updates both the local input buffer
+ * and the {@link TypeCalculator}.
  */
 public class KeyHandler {
 
     /**
-     * Callback invoqué lorsque l'utilisateur demande à quitter.
+     * Callback invoked when the user requests to exit the application.
      */
     @FunctionalInterface
     public interface ExitListener {
         /**
-         * Déclenche la procédure de sortie.
+         * Triggers the exit sequence.
          */
         void onExit();
     }
 
     /**
-     * Callback invoqué lorsque l'utilisateur demande un retour au lobby depuis l'écran de fin.
+     * Callback invoked when the user requests to return to the lobby from the finish screen.
      */
     @FunctionalInterface
     public interface LobbyListener {
         /**
-         * Déclenche le retour au lobby.
+         * Triggers the transition back to the lobby.
          */
         void onReturnLobby();
     }
@@ -42,21 +43,21 @@ public class KeyHandler {
     private long lastCharNanos = 0L;
 
     /**
-     * Crée un gestionnaire de touches lié au calculateur et aux écouteurs d'action.
+     * Creates a key handler bound to a typing calculator and an exit listener.
      *
-     * @param calculator   moteur de suivi et de calcul de frappe (non nul)
-     * @param exitListener écouteur appelé en cas de demande de sortie (non nul)
+     * @param calculator   typing tracker and statistics engine (must not be {@code null})
+     * @param exitListener listener invoked when exit is requested (must not be {@code null})
      */
     public KeyHandler(TypeCalculator calculator, ExitListener exitListener) {
         this(calculator, exitListener, null);
     }
 
     /**
-     * Crée un gestionnaire de touches lié au calculateur, à l'écouteur de sortie et au retour lobby.
+     * Creates a key handler bound to a typing calculator, an exit listener, and a lobby return listener.
      *
-     * @param calculator    moteur de suivi et de calcul de frappe (non nul)
-     * @param exitListener  écouteur appelé en cas de demande de sortie (non nul)
-     * @param lobbyListener écouteur appelé lors d'un retour au lobby depuis l'écran de fin (peut être {@code null})
+     * @param calculator    typing tracker and statistics engine (must not be {@code null})
+     * @param exitListener  listener invoked when exit is requested (must not be {@code null})
+     * @param lobbyListener listener invoked when returning to the lobby from the finish screen (may be {@code null})
      */
     public KeyHandler(TypeCalculator calculator, ExitListener exitListener, LobbyListener lobbyListener) {
         this.calculator = Objects.requireNonNull(calculator);
@@ -65,7 +66,7 @@ public class KeyHandler {
     }
 
     /**
-     * Réinitialise le buffer de saisie locale pour une nouvelle manche.
+     * Clears the local input buffer and resets keystroke debounce timing for a new round.
      */
     public synchronized void reset() {
         typedInput.setLength(0);
@@ -73,23 +74,23 @@ public class KeyHandler {
     }
 
     /**
-     * Traite une frappe clavier reçue depuis le terminal.
+     * Processes a keystroke received from the terminal.
      *
-     * @param key        touche interceptée (peut être {@code null})
-     * @param gameActive {@code true} si la phase de jeu est active, {@code false} sinon
-     * @return {@code true} si la sortie a été demandée, {@code false} sinon
+     * @param key        captured keystroke (may be {@code null})
+     * @param gameActive {@code true} if the game phase is currently active, {@code false} otherwise
+     * @return {@code true} if an exit was requested, {@code false} otherwise
      */
     public synchronized boolean handleKey(KeyStroke key, boolean gameActive) {
         return handleKey(key, gameActive, false);
     }
 
     /**
-     * Traite une frappe clavier reçue depuis le terminal en tenant compte de l'écran de fin.
+     * Processes a keystroke received from the terminal while accounting for the finish screen state.
      *
-     * @param key          touche interceptée (peut être {@code null})
-     * @param gameActive   {@code true} si la phase de jeu est active, {@code false} sinon
-     * @param finishActive {@code true} si l'écran de fin est actif, {@code false} sinon
-     * @return {@code true} si la sortie a été demandée, {@code false} sinon
+     * @param key          captured keystroke (may be {@code null})
+     * @param gameActive   {@code true} if the game phase is currently active, {@code false} otherwise
+     * @param finishActive {@code true} if the finish screen is currently displayed, {@code false} otherwise
+     * @return {@code true} if an exit was requested, {@code false} otherwise
      */
     public synchronized boolean handleKey(KeyStroke key, boolean gameActive, boolean finishActive) {
         if (key == null) {
@@ -118,6 +119,9 @@ public class KeyHandler {
         return false;
     }
 
+    /**
+     * Deletes the last character from the local input buffer and notifies the calculator.
+     */
     private void handleBackspace() {
         if (calculator.getCurrentIndex() > 0 && !typedInput.isEmpty()) {
             typedInput.deleteCharAt(typedInput.length() - 1);
@@ -125,6 +129,11 @@ public class KeyHandler {
         calculator.onBackspace();
     }
 
+    /**
+     * Validates and records a typed character if it passes the minimum keystroke interval filter.
+     *
+     * @param c character typed by the user
+     */
     private void handleCharacter(char c) {
         long now = System.nanoTime();
         if (lastCharNanos > 0L && (now - lastCharNanos) < MIN_KEYSTROKE_INTERVAL_NANOS) {
@@ -139,9 +148,9 @@ public class KeyHandler {
     }
 
     /**
-     * Retourne l'ensemble des caractères actuellement saisis par l'utilisateur.
+     * Returns all characters currently typed by the user.
      *
-     * @return texte saisi
+     * @return typed text string
      */
     public synchronized String getTypedText() {
         return typedInput.toString();

@@ -16,7 +16,8 @@ import java.io.IOException;
 import java.util.Objects;
 
 /**
- * Interface terminale Lanterna dédiée au rendu des écrans Lobby, Partie et Résultats.
+ * Lanterna-based terminal user interface responsible for rendering the Lobby,
+ * active Game race, and Finish results screens.
  */
 public class TerminalUi {
 
@@ -32,24 +33,24 @@ public class TerminalUi {
     private static final long STATS_REFRESH_INTERVAL_MS = 50L;
 
     /**
-     * Phases d'affichage de l'interface.
+     * Display states of the terminal UI.
      */
     public enum GamePhase {
-        /** Écran d'attente avant le début de la partie. */
+        /** Waiting room screen displayed before the race begins. */
         Lobby,
-        /** Écran actif de course et de saisie. */
+        /** Active typing race screen. */
         Game,
-        /** Écran final affichant le résultat du joueur. */
+        /** End-of-round results screen displaying the player's rank and stats. */
         Finish
     }
 
     /**
-     * Résultat final et classement du joueur local envoyés par le serveur.
+     * Final statistics and server-assigned placement of the local player.
      *
-     * @param position        position finale du joueur (1 = premier)
-     * @param wpm             vitesse finale en mots par minute
-     * @param accuracyPercent précision finale en pourcentage
-     * @param elapsedSeconds  temps total en secondes
+     * @param position        final placement of the player ({@code 1} = first place)
+     * @param wpm             final speed in words per minute
+     * @param accuracyPercent final accuracy percentage
+     * @param elapsedSeconds  total elapsed time in seconds
      */
     public record LocalResult(int position, double wpm, double accuracyPercent, double elapsedSeconds) {
     }
@@ -69,11 +70,11 @@ public class TerminalUi {
     private Screen screen;
 
     /**
-     * Crée une instance de l'interface terminale.
+     * Creates a new terminal UI instance.
      *
-     * @param roomName      nom de la salle affiché dans l'en-tête (non nul)
-     * @param localUsername pseudo du joueur local (non nul)
-     * @param calculator    moteur de suivi et de calcul des statistiques de frappe (non nul)
+     * @param roomName      room name displayed in the top header (must not be {@code null})
+     * @param localUsername local player's username (must not be {@code null})
+     * @param calculator    typing tracker and statistics engine (must not be {@code null})
      */
     public TerminalUi(String roomName, String localUsername, TypeCalculator calculator) {
         this.roomName = Objects.requireNonNull(roomName);
@@ -82,18 +83,18 @@ public class TerminalUi {
     }
 
     /**
-     * Associe le gestionnaire de touches utilisé pour traiter les entrées clavier.
+     * Binds the key handler used to process keyboard input events.
      *
-     * @param keyHandler gestionnaire de touches (non nul)
+     * @param keyHandler key handler instance (must not be {@code null})
      */
     public void setKeyHandler(KeyHandler keyHandler) {
         this.keyHandler = Objects.requireNonNull(keyHandler);
     }
 
     /**
-     * Change la phase courante de l'interface ({@link GamePhase#Lobby}, {@link GamePhase#Game} ou {@link GamePhase#Finish}).
+     * Switches the active UI display phase ({@link GamePhase#Lobby}, {@link GamePhase#Game}, or {@link GamePhase#Finish}).
      *
-     * @param newPhase nouvelle phase à afficher (non nulle)
+     * @param newPhase target phase to display (must not be {@code null})
      */
     public void setPhase(GamePhase newPhase) {
         GamePhase next = Objects.requireNonNull(newPhase);
@@ -105,18 +106,18 @@ public class TerminalUi {
     }
 
     /**
-     * Retourne la phase d'affichage courante.
+     * Returns the currently active display phase.
      *
-     * @return phase active
+     * @return active {@link GamePhase}
      */
     public GamePhase getPhase() {
         return phase;
     }
 
     /**
-     * Enregistre le résultat final et la position du joueur local reçus du serveur.
+     * Stores the final result and server-reported placement of the local player.
      *
-     * @param result statistiques finales et rang du joueur local
+     * @param result final statistics and ranking of the local player
      */
     public void setLocalResult(LocalResult result) {
         this.localResult = result;
@@ -124,9 +125,9 @@ public class TerminalUi {
     }
 
     /**
-     * Initialise l'écran Lanterna et lance la boucle d'affichage et de lecture clavier.
+     * Initializes the Lanterna screen and starts the blocking input polling and rendering loop.
      *
-     * @throws IOException en cas d'erreur d'entrée/sortie sur le terminal
+     * @throws IOException if a terminal I/O error occurs
      */
     public void start() throws IOException {
         DefaultTerminalFactory factory = new DefaultTerminalFactory();
@@ -146,7 +147,7 @@ public class TerminalUi {
     }
 
     /**
-     * Ferme proprement l'écran et le terminal Lanterna.
+     * Cleanly stops the render loop and closes both the Lanterna screen and underlying terminal.
      */
     public void close() {
         running = false;
@@ -166,9 +167,9 @@ public class TerminalUi {
     }
 
     /**
-     * Boucle principale qui traite les événements clavier et redessine l'écran selon la phase courante.
+     * Main loop that polls keyboard events and redraws the screen according to the current phase.
      *
-     * @throws IOException en cas d'erreur lors du rendu ou de la lecture
+     * @throws IOException if an error occurs while reading input or refreshing the screen
      */
     private void inputAndRenderLoop() throws IOException {
         long lastRenderMs = 0L;
@@ -193,17 +194,17 @@ public class TerminalUi {
     }
 
     /**
-     * Vide les touches en attente et les transmet au {@link KeyHandler}.
+     * Drains pending keystrokes from the terminal and forwards them to the {@link KeyHandler}.
      *
-     * @return {@code true} si au moins une touche a été reçue
-     * @throws IOException en cas d'erreur de lecture clavier
+     * @return {@code true} if at least one keystroke was processed
+     * @throws IOException if reading from the terminal fails
      */
     private boolean pollKeys() throws IOException {
         boolean hadInput = false;
         KeyStroke key;
         while ((key = screen.pollInput()) != null) {
             hadInput = true;
-            if (keyHandler != null && keyHandler.handleKey(key, phase == GamePhase.Game,phase == GamePhase.Finish)) {
+            if (keyHandler != null && keyHandler.handleKey(key, phase == GamePhase.Game, phase == GamePhase.Finish)) {
                 running = false;
                 phase = GamePhase.Finish;
                 break;
@@ -213,7 +214,7 @@ public class TerminalUi {
     }
 
     /**
-     * Met le thread en pause pendant la durée indiquée sans propager d'interruption.
+     * Pauses the render thread briefly when idle to avoid busy-waiting.
      */
     private void sleepQuietly() {
         try {
@@ -225,10 +226,10 @@ public class TerminalUi {
     }
 
     /**
-     * Effectue le rendu de la phase courante en forçant un rafraîchissement complet
-     * lors d'un changement de phase ou d'un redimensionnement.
+     * Renders the active phase, triggering a full screen redraw whenever the phase changes
+     * or the terminal window is resized.
      *
-     * @throws IOException en cas d'erreur lors du rafraîchissement de l'écran
+     * @throws IOException if refreshing the Lanterna screen fails
      */
     private void renderCurrentPhase() throws IOException {
         boolean fullRedraw = phaseChanged;
@@ -255,7 +256,11 @@ public class TerminalUi {
     }
 
     /**
-     * Dessine l'écran d'attente (Lobby) avec l'ASCII art et le message d'attente.
+     * Renders the waiting room screen (Lobby) featuring ASCII art and a waiting status message.
+     *
+     * @param graphics Lanterna text graphics context
+     * @param width    terminal width in columns
+     * @param height   terminal height in rows
      */
     private void renderLobbyPhase(TextGraphics graphics, int width, int height) {
         drawHeader(graphics, width, "LOBBY");
@@ -271,28 +276,32 @@ public class TerminalUi {
 
         graphics.setForegroundColor(TextColor.ANSI.YELLOW);
         graphics.putString(2, Math.min(row + 2, height - 3),
-                truncate("En attente du début de la partie...", width - 4), SGR.BOLD);
+                truncate("Waiting for the match to start...", width - 4), SGR.BOLD);
     }
 
     /**
-     * Dessine l'en-tête, le texte cible, la saisie du joueur et la barre de statistiques pendant la partie.
+     * Renders the header, target text, player input buffer, and live statistics bar during a race.
+     *
+     * @param graphics Lanterna text graphics context
+     * @param width    terminal width in columns
+     * @param height   terminal height in rows
      */
     private void renderGamePhase(TextGraphics graphics, int width, int height) {
-        drawHeader(graphics, width, "COURSE");
+        drawHeader(graphics, width, "RACE");
 
         graphics.setForegroundColor(TextColor.ANSI.YELLOW);
-        graphics.putString(2, 2, "Texte à taper :");
+        graphics.putString(2, 2, "Text to type:");
         drawTargetText(graphics, 2, 4, width - 4, 3);
 
         graphics.setForegroundColor(TextColor.ANSI.YELLOW);
-        graphics.putString(2, 8, "Ta saisie :");
+        graphics.putString(2, 8, "Your input:");
         drawTypedInput(graphics, 2, 10, width - 4);
 
         int statsRow = Math.max(12, height - 3);
         String stats = calculator.isFinished()
-                ? String.format(" Terminé ! WPM: %.1f | Précision: %.1f%% | Temps: %.1fs ",
+                ? String.format(" Finished! WPM: %.1f | Accuracy: %.1f%% | Time: %.1fs ",
                 calculator.getWpm(), calculator.getAccuracyPercent(), calculator.getElapsedSeconds())
-                : String.format(" WPM: %.1f | Précision: %.1f%% | Progression: %.1f%% | Temps: %.1fs ",
+                : String.format(" WPM: %.1f | Accuracy: %.1f%% | Progress: %.1f%% | Time: %.1fs ",
                 calculator.getWpm(), calculator.getAccuracyPercent(),
                 calculator.getProgressPercent(), calculator.getElapsedSeconds());
 
@@ -301,47 +310,51 @@ public class TerminalUi {
     }
 
     /**
-     * Dessine l'écran de fin avec les statistiques et la position du joueur local.
+     * Renders the end-of-round results screen displaying the local player's placement and metrics.
+     *
+     * @param graphics Lanterna text graphics context
+     * @param width    terminal width in columns
+     * @param height   terminal height in rows
      */
     private void renderFinishPhase(TextGraphics graphics, int width, int height) {
-        drawHeader(graphics, width, "RÉSULTATS");
+        drawHeader(graphics, width, "RESULTS");
 
         LocalResult result = localResult != null
                 ? localResult
                 : new LocalResult(1, calculator.getWpm(), calculator.getAccuracyPercent(), calculator.getElapsedSeconds());
 
         graphics.setForegroundColor(TextColor.ANSI.GREEN_BRIGHT);
-        graphics.putString(2, 2, "Partie terminée — Tes statistiques :", SGR.BOLD);
+        graphics.putString(2, 2, "Race finished — Your stats:", SGR.BOLD);
 
         graphics.setForegroundColor(TextColor.ANSI.CYAN_BRIGHT);
-        graphics.putString(2, 4, truncate("Position : #" + result.position(), width - 4), SGR.BOLD);
+        graphics.putString(2, 4, truncate("Position: #" + result.position(), width - 4), SGR.BOLD);
 
         graphics.setForegroundColor(TextColor.ANSI.WHITE);
-        graphics.putString(2, 6, truncate(String.format("WPM : %.1f", result.wpm()), width - 4));
-        graphics.putString(2, 7, truncate(String.format("Précision : %.1f%%", result.accuracyPercent()), width - 4));
-        graphics.putString(2, 8, truncate(String.format("Temps : %.1fs", result.elapsedSeconds()), width - 4));
+        graphics.putString(2, 6, truncate(String.format("WPM: %.1f", result.wpm()), width - 4));
+        graphics.putString(2, 7, truncate(String.format("Accuracy: %.1f%%", result.accuracyPercent()), width - 4));
+        graphics.putString(2, 8, truncate(String.format("Time: %.1fs", result.elapsedSeconds()), width - 4));
         graphics.setForegroundColor(TextColor.ANSI.CYAN_BRIGHT);
-        graphics.putString(2, height-4, truncate("[Enter] pour Rejouer", width - 16));
+        graphics.putString(2, height - 4, truncate("[Enter] to Play Again", width - 16));
     }
 
     /**
-     * Dessine la barre d'en-tête commune aux trois écrans.
+     * Draws the top status bar shared across all three UI screens.
      *
-     * @param graphics contexte graphique Lanterna
-     * @param width    largeur du terminal
-     * @param phaseTag libellé de la phase courante
+     * @param graphics Lanterna text graphics context
+     * @param width    terminal width in columns
+     * @param phaseTag label identifying the active UI phase
      */
     private void drawHeader(TextGraphics graphics, int width, String phaseTag) {
-        String header = String.format(" DACTILO [%s] | Salle: %s | Joueur: %s | [Echap] Quitter ",
+        String header = String.format(" DACTILO [%s] | Room: %s | Player: %s | [Esc] Quit ",
                 phaseTag, roomName, localUsername);
         graphics.setForegroundColor(TextColor.ANSI.CYAN);
         graphics.putString(0, 0, truncate(header, width), SGR.BOLD);
     }
 
     /**
-     * Retourne la taille courante du terminal en gérant les redimensionnements.
+     * Returns the current terminal dimensions while handling any pending resize events.
      *
-     * @return dimensions du terminal
+     * @return current {@link TerminalSize}
      */
     private TerminalSize getTerminalSize() {
         TerminalSize size = screen.doResizeIfNecessary();
@@ -353,13 +366,14 @@ public class TerminalUi {
     }
 
     /**
-     * Affiche le texte cible en colorant chaque caractère selon son état (vert, rouge ou en attente).
+     * Renders the target text with per-character color highlighting (green for correct,
+     * red for incorrect, white for pending).
      *
-     * @param graphics contexte graphique Lanterna
-     * @param startX   colonne de départ d'affichage
-     * @param startY   ligne de départ d'affichage
-     * @param maxWidth largeur maximale disponible
-     * @param maxRows  nombre de lignes maximal disponible
+     * @param graphics Lanterna text graphics context
+     * @param startX   starting column coordinate
+     * @param startY   starting row coordinate
+     * @param maxWidth maximum available width in columns
+     * @param maxRows  maximum available height in rows
      */
     private void drawTargetText(TextGraphics graphics, int startX, int startY, int maxWidth, int maxRows) {
         if (maxWidth <= 0 || maxRows <= 0) {
@@ -395,12 +409,13 @@ public class TerminalUi {
     }
 
     /**
-     * Affiche les caractères saisis par le joueur en vert si corrects et en rouge si faux.
+     * Renders the characters typed by the player in green if accurate and red if erroneous,
+     * followed by a reverse-video cursor block while typing is ongoing.
      *
-     * @param graphics contexte graphique Lanterna
-     * @param startX   colonne de départ d'affichage de la saisie
-     * @param startY   ligne de départ d'affichage de la saisie
-     * @param maxWidth largeur maximale disponible
+     * @param graphics Lanterna text graphics context
+     * @param startX   starting column coordinate
+     * @param startY   starting row coordinate
+     * @param maxWidth maximum available width in columns
      */
     private void drawTypedInput(TextGraphics graphics, int startX, int startY, int maxWidth) {
         if (maxWidth <= 0) {
@@ -428,11 +443,11 @@ public class TerminalUi {
     }
 
     /**
-     * Tronque une chaîne à la longueur maximale en ajoutant une ellipse si nécessaire.
+     * Truncates a string to fit within a maximum column width, appending an ellipsis if shortened.
      *
-     * @param s      chaîne d'entrée
-     * @param maxLen longueur maximale autorisée
-     * @return chaîne tronquée
+     * @param s      input string
+     * @param maxLen maximum allowed length
+     * @return truncated string
      */
     private String truncate(String s, int maxLen) {
         if (s == null || maxLen <= 0) {

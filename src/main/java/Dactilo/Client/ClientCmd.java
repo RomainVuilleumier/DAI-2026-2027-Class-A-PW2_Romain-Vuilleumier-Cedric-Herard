@@ -4,6 +4,10 @@ import picocli.CommandLine;
 
 import java.io.IOException;
 
+/**
+ * Picocli subcommand responsible for configuring and launching the Dactilo terminal client
+ * in either networked multiplayer mode or standalone local test mode.
+ */
 @CommandLine.Command(name = "client", description = "Start the client using Lanterna Tui")
 public class ClientCmd implements Runnable {
 
@@ -19,6 +23,10 @@ public class ClientCmd implements Runnable {
     @CommandLine.Option(names = { "--local" }, defaultValue = "false", description = "To run a game locally without a server")
     private boolean localTest;
 
+    /**
+     * Executes the client subcommand, starting either a local offline practice round
+     * or connecting to the remote game server.
+     */
     @Override
     public void run() {
         if (localTest) {
@@ -29,7 +37,8 @@ public class ClientCmd implements Runnable {
     }
 
     /**
-     * Lance une partie locale hors réseau pour tester l'interface, les touches et les statistiques.
+     * Launches an offline local round to test the terminal UI, keyboard handling,
+     * and live typing metrics without a network connection.
      */
     public void runLocalTest() {
         String TEST_TARGET_TEXT = "You Opened the Race Locally nobody can beat you";
@@ -53,7 +62,7 @@ public class ClientCmd implements Runnable {
         try {
             gameLogic.getUi().start();
         } catch (IOException e) {
-            throw new RuntimeException("Erreur lors du lancement de la partie locale", e);
+            throw new RuntimeException("Error while launching the local game", e);
         } finally {
             autoStartTimer.interrupt();
         }

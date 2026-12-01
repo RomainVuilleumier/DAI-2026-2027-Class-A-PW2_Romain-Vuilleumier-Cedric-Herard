@@ -1,23 +1,27 @@
 package Dactilo.Server;
 
 /**
- * Pair of elements of different types
+ * Generic immutable-style holder for a pair of values of potentially different types.
  *
- * @param <T> first type
- * @param <U> second type
+ * @param <T> type of the first element
+ * @param <U> type of the second element
  */
 public class SimplePair<T, U> {
+
     private T first;
     private U second;
 
+    /**
+     * Creates an empty pair with {@code null} elements.
+     */
     public SimplePair() {
     }
 
     /**
-     * create a pair of elements of different types
+     * Creates a pair initialized with the given elements.
      *
-     * @param first  first element to be stocked
-     * @param second second element to be stocked
+     * @param first  first element stored in the pair
+     * @param second second element stored in the pair
      */
     public SimplePair(T first, U second) {
         this.first = first;
@@ -25,36 +29,36 @@ public class SimplePair<T, U> {
     }
 
     /**
-     * sets the first element to a new element
+     * Updates the first element stored in the pair.
      *
-     * @param newFirst new element
+     * @param newFirst replacement value for the first element
      */
     public void setFirst(T newFirst) {
         first = newFirst;
     }
 
     /**
-     * sets the second element to a new element
+     * Updates the second element stored in the pair.
      *
-     * @param newSecond new element
+     * @param newSecond replacement value for the second element
      */
     public void setSecond(U newSecond) {
         second = newSecond;
     }
 
     /**
-     * gets the first element
+     * Returns the first element of the pair.
      *
-     * @return the first element
+     * @return first element
      */
     public T getFirst() {
         return first;
     }
 
     /**
-     * gets the second element
+     * Returns the second element of the pair.
      *
-     * @return the second element
+     * @return second element
      */
     public U getSecond() {
         return second;

@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.concurrent.Semaphore;
 
 /**
- * Gère la logique d'une manche de frappe côté client et assure la coordination entre
- * l'interface terminale, le calculateur de statistiques, la gestion clavier et la couche réseau.
+ * Manages client-side game round logic and coordinates interactions between
+ * the terminal UI, typing statistics calculator, keyboard handler, and network layer.
  */
 public class GameLogic {
 
@@ -15,27 +15,27 @@ public class GameLogic {
     private final KeyHandler keyHandler;
 
     /**
-     * Crée une instance de {@code GameLogic} sans texte cible initial (idéal pour démarrer en phase Lobby
-     * avant de recevoir le texte du serveur).
+     * Creates a {@code GameLogic} instance without an initial target text (suitable for starting
+     * in the lobby phase before receiving the prompt from the server).
      *
-     * @param roomName      nom de la salle ou de la session affichée dans l'interface
-     * @param username      pseudo du joueur local
-     * @param endgame       sémaphore libéré à la fin de la saisie (peut être {@code null})
-     * @param onExitNetwork action exécutée lors d'une demande de fermeture / sortie réseau (peut être {@code null})
+     * @param roomName      name of the room or session displayed in the UI
+     * @param username      local player's username
+     * @param endgame       semaphore released upon completing the target text (may be {@code null})
+     * @param onExitNetwork callback invoked when requesting network shutdown/exit (may be {@code null})
      */
     public GameLogic(String roomName, String username, Semaphore endgame, Runnable onExitNetwork) {
         this(roomName, username, "", endgame, onExitNetwork);
     }
 
     /**
-     * Crée une instance de {@code GameLogic} pour une manche donnée et initialise l'interface
-     * ainsi que le gestionnaire de touches associé.
+     * Creates a {@code GameLogic} instance for a given round and initializes both
+     * the terminal UI and its associated key handler.
      *
-     * @param roomName      nom de la salle ou de la session affichée dans l'interface
-     * @param username      pseudo du joueur local
-     * @param targetText    texte cible à saisir pendant la course
-     * @param endgame       sémaphore libéré à la fin de la saisie (peut être {@code null})
-     * @param onExitNetwork action exécutée lors d'une demande de fermeture / sortie réseau (peut être {@code null})
+     * @param roomName      name of the room or session displayed in the UI
+     * @param username      local player's username
+     * @param targetText    target text to be typed during the race
+     * @param endgame       semaphore released upon completing the target text (may be {@code null})
+     * @param onExitNetwork callback invoked when requesting network shutdown/exit (may be {@code null})
      */
     public GameLogic(String roomName, String username, String targetText, Semaphore endgame, Runnable onExitNetwork) {
         this.calculator = new TypeCalculator(targetText, endgame);
@@ -55,17 +55,17 @@ public class GameLogic {
     }
 
     /**
-     * Bascule l'interface en phase d'attente ({@link TerminalUi.GamePhase#Lobby}).
+     * Switches the terminal UI to the waiting phase ({@link TerminalUi.GamePhase#Lobby}).
      */
     public void showLobby() {
         ui.setPhase(TerminalUi.GamePhase.Lobby);
     }
 
     /**
-     * Définit le texte cible de la manche et bascule l'interface du Lobby vers la phase de course
-     * ({@link TerminalUi.GamePhase#Game}).
+     * Sets the target text for the round and transitions the UI from the lobby
+     * to the active race phase ({@link TerminalUi.GamePhase#Game}).
      *
-     * @param targetText texte cible à saisir pendant la manche (non nul)
+     * @param targetText target text to type during the round (must not be {@code null})
      */
     public void startGame(String targetText) {
         Objects.requireNonNull(targetText, "targetText must not be null");
@@ -75,18 +75,18 @@ public class GameLogic {
     }
 
     /**
-     * Démarre la phase de course en passant l'interface en {@link TerminalUi.GamePhase#Game}
-     * avec le texte cible déjà configuré.
+     * Starts the race phase by transitioning the UI to {@link TerminalUi.GamePhase#Game}
+     * using the already configured target text.
      */
     public void startGame() {
         ui.setPhase(TerminalUi.GamePhase.Game);
     }
 
     /**
-     * Enregistre le résultat final du joueur avec sa position et bascule l'interface
-     * en phase de fin ({@link TerminalUi.GamePhase#Finish}).
+     * Records the player's final placement and transitions the UI to the end-of-round
+     * screen ({@link TerminalUi.GamePhase#Finish}).
      *
-     * @param position classement final du joueur retourné par le serveur (1 = premier)
+     * @param position final ranking returned by the server ({@code 1} = first place)
      */
     public void finishGame(int position) {
         ui.setLocalResult(new TerminalUi.LocalResult(
@@ -99,27 +99,27 @@ public class GameLogic {
     }
 
     /**
-     * Retourne le texte actuellement saisi par le joueur via le {@link KeyHandler}.
+     * Returns the text currently typed by the player via the {@link KeyHandler}.
      *
-     * @return texte tapé par l'utilisateur
+     * @return current user input string
      */
     public String getTypedText() {
         return keyHandler.getTypedText();
     }
 
     /**
-     * Retourne le calculateur de statistiques associé à la manche courante.
+     * Returns the typing statistics calculator associated with the current round.
      *
-     * @return moteur {@link TypeCalculator}
+     * @return {@link TypeCalculator} instance
      */
     public TypeCalculator getCalculator() {
         return calculator;
     }
 
     /**
-     * Retourne l'instance de l'interface terminale associée à cette logique de jeu.
+     * Returns the terminal UI instance bound to this game logic controller.
      *
-     * @return interface {@link TerminalUi}
+     * @return {@link TerminalUi} instance
      */
     public TerminalUi getUi() {
         return ui;
