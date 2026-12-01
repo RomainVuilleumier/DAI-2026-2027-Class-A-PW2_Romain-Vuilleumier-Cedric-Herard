@@ -1,40 +1,94 @@
-# Dactilo — Concours Dactylographique Multijoueur
+# DAI-2026-2027-Class-A-PW2 — Multiplayer Speed Typing Competition
 
-**Auteurs :** Cédric Hérard & Romain Vuilleumier
----
+**Authors:** Cédric Hérard & Romain Vuilleumier
 
-## Présentation du projet
-
-**Dactilo** est une application réseau client/serveur en ligne de commande (gérer par **Picocli** avec interface terminale interactive **Lanterna**) permettant à plusieurs joueurs de s'affronter en temps réel dans une course de vitesse et de précision de frappe au clavier.
-
-### Fonctionnement général
-1. Le client ouvre une connexion TCP avec le serveur et envoie la commande `JOIN` pour intégrer une salle d'attente (*lobby*).
-2. Dès que le nombre requis de joueurs est atteint dans un *lobby*, le serveur déclenche simultanément le départ de la course (`START <texte>`).
-3. Chaque joueur recopie le texte de référence dans son terminal. L'interface affiche en temps réel la vitesse en mots par minute (**WPM**), le taux de précision (**%**), la progression (**%**) et le temps écoulé (**s**).
-4. Une fois le texte validé, le client soumet sa réponse (`COMMIT <texte>`) au serveur, qui vérifie la correspondance exacte et renvoie le classement final (`RESULT <position>`). À l'écran des résultats, le joueur peut appuyer sur `Entrée` pour rejoindre une nouvelle manche ou sur `Échap` pour quitter proprement.
+**Dactilo** is a command-line client/server multiplayer network application typing competition written in Java( *CLI* managed by **Picocli** with an interactive **Lanterna** terminal interface). Multiple players connect over TCP to a central server, are automatically matched into game lobbies, and race in real time to type a target prompt with maximum speed and accuracy.
 
 ---
 
-## Spécification du protocole applicatif
+## Features
 
-La spécification complète du protocole applicatif (protocole de transport TCP, port par défaut `1234`, encodage `UTF-8`, délimitation des messages par `\n`, syntaxe des requêtes/réponses, codes d'erreur `ERROR 1` à `ERROR 4` et diagrammes de séquence de succès et d'erreurs) est disponible dans le Markdown du protocol applicatif :
-**[Consulter la spécification du protocole (`ApplicationProtocol.md`)](./ApplicationProtocol.md)**
+### Client
+- **Terminal User Interface (TUI):** Built with [Lanterna](https://github.com/mabe02/lanterna), featuring dedicated screens for the waiting **Lobby**, active **Race**, and **Results** summary.
+- **Automatic Lobby Matchmaking:** Connects to the server using the TCP application protocol (`JOIN`) and automatically retries if lobbies are temporarily full (`ERROR 4`).
+- **Real-Time Client-Side Validation & Metrics:** Validates keystrokes locally without network latency, displaying live color-coded feedback (correct/incorrect characters) alongside **Words Per Minute (WPM)**, **Accuracy (%)**, **Progress (%)**, and **Elapsed Time (s)**.
+- **Replay & Quick Exit Controls:** Press `Enter` on the results screen to join a new round, or `Esc` at any time to cleanly exit.
+- **Offline Practice Mode:** Launch with `--local` to run a standalone local race without needing a running server.
+
+### Server
+- **Concurrent Lobby Management:** Pre-allocates configurable game lobbies from a UTF-8 text file and assigns incoming players to open slots using thread-safe queues and locks.
+- **Synchronized Race Start:** Uses a `CyclicBarrier` to ensure all players in a full lobby receive the `START <text>` prompt at the exact same moment.
+- **Submission Verification & Ranking:** Validates submitted strings (`COMMIT <text>`), requests retries on mismatches (`REDO`), and assigns final race placements (`RESULT <position>`) in order of completion.
 
 ---
 
-##  Compilation et tests (Maven)
+## Project Structure
 
-Le projet utilise **Java 25** et **Maven**.
+```text
+src/
+├── main/
+│   ├── java/Dactilo/
+│   │   ├── Client/
+│   │   │   ├── Client.java          # TCP client networking & protocol state machine
+│   │   │   ├── ClientCmd.java       # Picocli CLI entry point for the client
+│   │   │   ├── GameLogic.java       # Round lifecycle & UI/calculator coordinator
+│   │   │   ├── KeyHandler.java      # Keyboard input handling & debounce filtering
+│   │   │   ├── TypeCalculator.java  # Real-time WPM, accuracy & progress engine
+│   │   │   └── ui/
+│   │   │       └── TerminalUi.java  # Lanterna terminal rendering (Lobby, Race, Results)
+│   │   └── Server/
+│   │       ├── Server.java          # Multi-threaded TCP server & command interpreter
+│   │       ├── ServerCmd.java       # Picocli CLI entry point for the server
+│   │       ├── GameData.java        # Thread-safe lobby state, barrier & slot management
+│   │       └── SimplePair.java      # Generic pair utility
+│   └── resources/
+│       └── dactilo.txt              # Target sentences loaded by the server
+└── test/
+    └── java/
+        ├── PacketTest.java          # Protocol packet & error code unit tests
+        └── TypingTest.java          # Typing metrics, key handler & UI state tests
+```
 
-### Compiler le projet et générer le JAR
+---
+### General Workflow
+1. The client opens a TCP connection with the server and sends the `JOIN` command to enter a waiting room (*lobby*).
+2. As soon as the required number of players is reached in a *lobby*, the server simultaneously triggers the start of the race (`START <text>`).
+3. Each player copies the reference text in their terminal. The interface displays real-time speed in words per minute (**WPM**), accuracy rate (**%**), progress (**%**), and elapsed time (**s**).
+4. Once the text is completed, the client submits its answer (`COMMIT <text>`) to the server, which checks for an exact match and returns the final ranking (`RESULT <position>`). On the results screen, the player can press `Enter` to join a new round or `Esc` to quit cleanly.
+
+---
+
+## Application Protocol Specification
+
+Communication uses **TCP** on port **1234** with **UTF-8** newline-delimited (`\n`) messages. Keywords are uppercase and case-sensitive.
+
+| Sender | Message | Arguments | Description |
+| :--- | :--- | :--- | :--- |
+| Client | `JOIN` | — | Requests placement into an available game lobby |
+| Server | `OK` | — | Confirms the client has joined a lobby |
+| Server | `START <text>` | `text` | Broadcasts the prompt to copy and starts the race |
+| Client | `COMMIT <text>` | `text` | Submits the completed text to the server for validation |
+| Server | `REDO` | — | Indicates a text mismatch; client must re-submit |
+| Server | `RESULT <position>` | `position` | Confirms valid submission and returns final rank (`1` = 1st) |
+| Server | `ERROR <code>` | `1`–`4` | `1`: Unknown command, `2`: Bad format, `3`: Wrong state, `4`: Lobbies full |
+
+**[View the full protocol specification (`ApplicationProtocol.md`)](./ApplicationProtocol.md)**
+
+---
+
+## Building and Testing (Maven)
+
+This project uses **Java 25** and **Maven**.
+
+### Build the project and generate the JAR
 
 ```bash
 ./mvnw clean package
 ```
 
-Le JAR exécutable est généré dans `target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar`.
+The executable JAR is generated at `target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar`.
 
-### Exécuter les tests unitaires JUnit
+### Run JUnit unit tests
 
 ```bash
 ./mvnw test
@@ -42,11 +96,11 @@ Le JAR exécutable est généré dans `target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar`.
 
 ---
 
-## Utilisation en ligne de commande (CLI)
+## Command-Line Usage (CLI)
 
-### Lancer le serveur (`server`)
+### Start the `server`
 
-Par défaut, le serveur écoute sur le port TCP **`1234`**, gère **`10`** *lobbies* de **`10`** joueurs maximum et charge les textes depuis `src/main/resources/dactilo.txt`.
+By default, the server listens on TCP port **`1234`**, manages **`10`** *lobbies* of up to **`10`** players each, and loads target texts from `src/main/resources/dactilo.txt`.
 
 ```bash
 java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar server \
@@ -56,16 +110,16 @@ java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar server \
   --textfile src/main/resources/dactilo.txt
 ```
 
-| Option | Valeur par défaut | Description |
+| Option | Default Value | Description |
 | :--- | :--- | :--- |
-| `--tcp-port` | `1234` | Port d'écoute TCP du serveur |
-| `--maxLobbies` | `10` | Nombre maximal de salles de jeu gérées par le serveur |
-| `--playerperlobby` | `10` | Nombre de joueurs requis pour démarrer une partie dans un *lobby* |
-| `--textfile` | `src/main/resources/dactilo.txt` | Chemin vers le fichier contenant les textes à recopier (une ligne par *lobby*) |
+| `--tcp-port` | `1234` | Server TCP listening port |
+| `--maxLobbies` | `10` | Maximum number of game lobbies managed by the server |
+| `--playerperlobby` | `10` | Number of players required to start a game in a *lobby* |
+| `--textfile` | `src/main/resources/dactilo.txt` | Path to the file containing target texts to copy (one line per *lobby*) |
 
-### Lancer le client (`client`)
+### Start the `client`
 
-Par défaut, le client se connecte à **`localhost`** sur le port TCP **`1234`**.
+By default, the client connects to **`localhost`** on TCP port **`1234`**.
 
 ```bash
 java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar client \
@@ -74,47 +128,48 @@ java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar client \
   --user Player1
 ```
 
-Pour tester l'interface terminale en local sans démarrer de serveur :
+To test the terminal UI and the game locally without starting a server:
 
 ```bash
 java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar client --local --user LocalPlayer
 ```
 
-| Option | Valeur par défaut | Description |
+| Option | Default Value | Description |
 | :--- | :--- | :--- |
-| `--host` | `localhost` | Adresse IP ou nom d'hôte du serveur |
-| `--tcp-port` | `1234` | Port TCP du serveur |
-| `--user` | `user-1234` | Pseudonyme affiché dans l'interface du joueur |
-| `--local` | `false` | Lance une manche de démonstration locale sans connexion réseau |
+| `--host` | `localhost` | Server IP address or hostname |
+| `--tcp-port` | `1234` | Server TCP port |
+| `--user` | `user-1234` | Username displayed in the player's UI |
+| `--local` | `false` | Launches a local demo round without a network connection |
 
-#### Contrôles dans l'interface terminale (TUI)
-* **Pendant la course :** frappe au clavier + `Backspace` pour corriger les erreurs.
-* **À l'écran des résultats :** `Entrée` pour rejoindre une nouvelle partie sans quitter l'application.
-* **À tout moment :** `Échap` (ou `EOF`) pour fermer proprement le terminal et la connexion réseau.
+#### Terminal User Interface (TUI) Controls
+* **During the race:**  `Typing` + `Backspace` to fix mistakes.
+* **On the results screen:** `Enter` to join a new game without exiting the application.
+* **At any time:** `Esc` (or `EOF`) to cleanly close the terminal and network connection.
 
 ---
-## Exécution avec Docker 
 
-Un utilisateur n'a besoin que de **Docker** pour exécuter le serveur et les clients à partir de l'image publiée sur GHCR (ou construite localement).
+## Running with Docker
 
-### Construction de l'image Docker
+A user only needs **Docker** to run the server and clients from the image published on GHCR (or built locally).
+
+### Build the Docker image
 
 ```bash
 docker build -t ghcr.io/<RomainVuilleumier>/dactilo:latest .
 ```
-#### Ou si vous avez deja le Repository `DAI-2026-2027-Class-A-PW2_Romain-Vuilleumier-Cedric-Herard` en local et que vous voulez le build localement
+#### Or if you already have the `DAI-2026-2027-Class-A-PW2_Romain-Vuilleumier-Cedric-Herard` repository locally and want to build it locally:
 ```bash
 docker build -t dactilo:local .
 ```
 
-### Démarrer les Dockers
-#### (remplacer `ghcr.io/<github-owner>/dactilo:latest` par `dactilo:local` si vous avez build l'image en local)
-* ### Créer un réseau Docker dédié
+### Start the Docker containers
+#### (Replace `ghcr.io/<github-owner>/dactilo:latest` with `dactilo:local` if you built the image locally)
+* ### Create a dedicated Docker network
 
 ```bash
 docker network create dactilo-net
 ```
-* ### Démarrer le serveur
+* ### Start the server
 
 ```bash
 docker run -d \
@@ -125,24 +180,24 @@ docker run -d \
   server --tcp-port 1234 --maxLobbies 10 --playerperlobby 2 --textfile /app/dactilo.txt
 ```
 
-* ### Démarrer un ou plusieurs clients interactifs (dans des terminaux séparés)
+* ### Start one or more interactive clients (in separate terminals)
 
-L'option `-it` est indispensable pour l'interface terminale interactive Lanterna :
+The `-it` flag is required for the interactive Lanterna terminal user interface:
 
 ```bash
-# Terminal 1 — Joueur 1
+# Terminal 1 — Player 1
 docker run -it --rm \
   --network dactilo-net \
   ghcr.io/<github-owner>/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Diva
 
-# Terminal 2 — Joueur 2
+# Terminal 2 — Player 2
 docker run -it --rm \
   --network dactilo-net \
   ghcr.io/<github-owner>/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Hammond
 ```
-* ### Nettoyage des conteneurs et du réseau
+* ### Clean up containers and network
 
 ```bash
 docker stop dactilo-server && docker rm dactilo-server
@@ -151,20 +206,20 @@ docker network rm dactilo-net
 
 ---
 
-## Publication sur le GitHub Container Registry
-Une image stockée uniquement sur votre machine n'est d'aucune utilité pour les autres. En la publiant sur `ghcr.io`, vous permettez à quiconque d'exécuter votre application, simplement en utilisant Docker.
+## Publishing to GitHub Container Registry (GHCR)
+An image stored only on your local machine is of no use to others. By publishing it to `ghcr.io`, you allow anyone to run your application simply using Docker.
 
-1. Créez un jeton (token). Sur GitHub, accédez à **Settings > Developer settings > Personal access tokens > Tokens (classic)**, puis générez un jeton avec la portée (scope) `write:packages`. Copiez-le ; GitHub ne l'affichera qu'une seule fois.
+1. Create a token. On GitHub, go to **Settings > Developer settings > Personal access tokens > Tokens (classic)**, then generate a token with the `write:packages` scope. Copy it; GitHub will only display it once.
 
-2. Connectez-vous en utilisant votre nom d'utilisateur GitHub et le jeton comme mot de passe :
+2. Log in using your GitHub username and the token as your password:
 ```bash
-docker login ghcr.io -u <nom_utilisateur>
+docker login ghcr.io -u <username>
 ```
-3. Étiquetez (tag) et publiez (push) l'image. Une image publiée dans un registre inclut son adresse dans son nom :
+3. Tag and push the image. An image published to a registry includes its registry address in its name:
 ```bash
-docker tag my-image ghcr.io/<nom_utilisateur>/my-image:1.0
-docker push ghcr.io/<nom_utilisateur>/my-image:1.0
+docker tag my-image ghcr.io/<username>/my-image:1.0
+docker push ghcr.io/<username>/my-image:1.0
 ```
-4. Rendez le paquet public. Par défaut, les nouveaux paquets sont privés et ne sont visibles que par vous. Accédez à `https://github.com/<nom_utilisateur>?tab=packages`, ouvrez le paquet concerné, puis allez dans **Package settings > Danger Zone > Change visibility > Public**.
+4. Make the package public. By default, new packages are private and only visible to you. Go to `https://github.com/<username>?tab=packages`, open the relevant package, and go to **Package settings > Danger Zone > Change visibility > Public**.
 
 ---
