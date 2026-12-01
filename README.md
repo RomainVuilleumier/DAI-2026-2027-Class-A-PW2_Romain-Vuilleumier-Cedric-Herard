@@ -163,7 +163,7 @@ docker build -t dactilo:local .
 ```
 
 ### Start the Docker containers
-#### (Replace `ghcr.io/<github-owner>/dactilo:latest` with `dactilo:local` if you built the image locally)
+#### (Replace `ghcr.io/<RomainVuilleumier>/dactilo:latest` with `dactilo:local` if you built the image locally)
 * ### Create a dedicated Docker network
 
 ```bash
@@ -188,13 +188,13 @@ The `-it` flag is required for the interactive Lanterna terminal user interface:
 # Terminal 1 — Player 1
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/<github-owner>/dactilo:latest \
+  ghcr.io/<RomainVuilleumier>/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Diva
 
 # Terminal 2 — Player 2
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/<github-owner>/dactilo:latest \
+  ghcr.io/<RomainVuilleumier>/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Hammond
 ```
 * ### Clean up containers and network
