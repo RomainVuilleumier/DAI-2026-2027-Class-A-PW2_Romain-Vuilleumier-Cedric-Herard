@@ -152,10 +152,15 @@ java -jar target/Dactilo-CHD-RMV-1.0-SNAPSHOT.jar client --local --user LocalPla
 
 A user only needs **Docker** to run the server and clients from the image published on GHCR (or built locally).
 
+### pull the Docker image
+```bash
+docker pull ghcr.io/romainVuilleumier/dactilo:latest 
+```
+
 ### Build the Docker image
 
 ```bash
-docker build -t ghcr.io/<RomainVuilleumier>/dactilo:latest .
+docker build -t ghcr.io/romainVuilleumier/dactilo:latest .
 ```
 #### Or if you already have the `DAI-2026-2027-Class-A-PW2_Romain-Vuilleumier-Cedric-Herard` repository locally and want to build it locally:
 ```bash
@@ -163,7 +168,7 @@ docker build -t dactilo:local .
 ```
 
 ### Start the Docker containers
-#### (Replace `ghcr.io/<RomainVuilleumier>/dactilo:latest` with `dactilo:local` if you built the image locally)
+#### (Replace `ghcr.io/romainVuilleumier/dactilo:latest` with `dactilo:local` if you built the image locally)
 * ### Create a dedicated Docker network
 
 ```bash
@@ -176,7 +181,7 @@ docker run -d \
   --name dactilo-server \
   --network dactilo-net \
   -p 1234:1234/tcp \
-  ghcr.io/<RomainVuilleumier>/dactilo:latest \
+  ghcr.io/romainVuilleumier/dactilo:latest \
   server --tcp-port 1234 --maxLobbies 10 --playerperlobby 2 --textfile /app/dactilo.txt
 ```
 
@@ -188,13 +193,13 @@ The `-it` flag is required for the interactive Lanterna terminal user interface:
 # Terminal 1 — Player 1
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/<RomainVuilleumier>/dactilo:latest \
+  ghcr.io/romainVuilleumier/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Diva
 
 # Terminal 2 — Player 2
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/<RomainVuilleumier>/dactilo:latest \
+  ghcr.io/romainVuilleumier/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Hammond
 ```
 * ### Clean up containers and network
