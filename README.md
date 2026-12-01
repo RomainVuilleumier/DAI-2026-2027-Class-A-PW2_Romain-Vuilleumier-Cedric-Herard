@@ -225,3 +225,12 @@ docker push ghcr.io/<username>/my-image:latest
 4. Make the package public. By default, new packages are private and only visible to you. Go to `https://github.com/<username>?tab=packages`, open the relevant package, and go to **Package settings > Danger Zone > Change visibility > Public**.
 
 ---
+## Sources and ressources used
+* https://docs.docker.com/c/dev/
+* https://www.baeldung.com/java-record-keyword
+* https://www.baeldung.com/java-synchronized
+* https://www.baeldung.com/java-lanterna
+* https://www.baeldung.com/java-picocli-create-command-line-program
+* https://picocli.info/
+* https://heigvd-dai-26.github.io/
+* Ai has been used to help understand strange behavior while debugging the project and helped for the layout of the TUI
