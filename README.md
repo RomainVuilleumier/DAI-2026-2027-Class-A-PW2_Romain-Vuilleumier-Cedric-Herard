@@ -218,7 +218,9 @@ docker login ghcr.io -u <username>
 3. Tag and push the image. An image published to a registry includes its registry address in its name:
 ```bash
 docker tag my-image ghcr.io/<username>/my-image:1.0
+docker tag my-image ghcr.io/<username>/my-image:latest
 docker push ghcr.io/<username>/my-image:1.0
+docker push ghcr.io/<username>/my-image:latest
 ```
 4. Make the package public. By default, new packages are private and only visible to you. Go to `https://github.com/<username>?tab=packages`, open the relevant package, and go to **Package settings > Danger Zone > Change visibility > Public**.
 
