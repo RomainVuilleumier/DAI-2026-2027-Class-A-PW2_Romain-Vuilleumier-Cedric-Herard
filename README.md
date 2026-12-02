@@ -181,7 +181,7 @@ docker run -d \
   --name dactilo-server \
   --network dactilo-net \
   -p 1234:1234/tcp \
-  ghcr.io/romainVuilleumier/dactilo:latest \
+  ghcr.io/romainvuilleumier/dactilo:latest \
   server --tcp-port 1234 --maxLobbies 10 --playerperlobby 2 --textfile /app/dactilo.txt
 ```
 
@@ -193,13 +193,13 @@ The `-it` flag is required for the interactive Lanterna terminal user interface:
 # Terminal 1 — Player 1
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/romainVuilleumier/dactilo:latest \
+  ghcr.io/romainvuilleumier/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Diva
 
 # Terminal 2 — Player 2
 docker run -it --rm \
   --network dactilo-net \
-  ghcr.io/romainVuilleumier/dactilo:latest \
+  ghcr.io/romainvuilleumier/dactilo:latest \
   client --host dactilo-server --tcp-port 1234 --user Hammond
 ```
 * ### Clean up containers and network
